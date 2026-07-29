@@ -1,0 +1,203 @@
+---
+title: "1a. Demographics Summaries"
+author: "Mary T. Yohannes"
+date: "2024-08-13"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(stringr)
+library(dplyr)
+library(knitr)
+library(ggplot2)
+require(stringi)
+library(tidyverse)
+library(reshape2)
+```
+
+# 1a) Read in table
+```{r}
+# read in translated and updated patient's response table and remove samples that don't have phenotype information 
+tbl <- read.csv("../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
+```
+
+# 1b) Annotate table with updated study site names and colors 
+```{r}
+# annotate updated site names 
+tbl_annotated <- tbl %>% 
+  mutate(site = case_when(
+    hub_site == "Addis Ababa" ~ "AAU-Ethiopia",
+    hub_site == "Cape Town" ~ "UCT-South Africa",
+    hub_site == "KEMRI" ~ "KEMRI-Kenya",
+    hub_site == "Makerere" ~ "MAKERERE-Uganda", 
+    hub_site == "Moi" ~ "MOI-Kenya",
+    hub_site == "Walter Sisulu" ~ "UCT-South Africa")) %>%
+  select(-hub_site)
+
+# add colors for each site_country for consistency across all plots
+tbl_annotated <- tbl_annotated %>%
+   mutate(site_colors = case_when(
+    site == "AAU-Ethiopia" ~ "#FF7F00",
+    site == "KEMRI-Kenya" ~ "#A65628",
+    site == "MOI-Kenya" ~ "#4DAF4A", 
+    site == "MAKERERE-Uganda" ~ "#377EB8", 
+    site == "UCT-South Africa" ~ "#984EA3"))
+```
+
+# 2a) General overview of participant enrollment 
+```{r}
+# number of samples - 42,953
+nrow(tbl)
+
+# number of participants across the 5 sites 
+c_sites <- tbl_annotated %>% 
+  group_by(site) %>% 
+  summarize(num_of_participants = n()) 
+```
+
+# 2b) Map of Africa with each study site colored (with sample sizes)
+```{r}
+# read in table with geographic coordinates 
+annot_locs <- read.csv("../../../neurogap_prelimenary/data/neurogap_sites_count_geo_coordinates.csv") 
+
+# annotate geographic coordinates for all sites 
+sites_sample_count <- tbl_annotated %>% group_by(site, study_site, site_colors) %>% count(name="count")
+sites_sample_count <- sites_sample_count %>% left_join(select(annot_locs, site, latitude, longitude), by = c("study_site" = "site"))
+
+# neurogap countries 
+countries <- c('Ethiopia', 'Uganda', 'Kenya', 'South Africa')
+
+# world map 
+world <- map_data('world')
+
+# annotate world table with neurogap info 
+sub_world <- world %>%
+  mutate(neurogap = ifelse(region %in% countries, 'Yes', 'No'),
+         color = ifelse(region %in% countries, 'white', 'lightgrey')) 
+
+# color for legend 
+color_mapping <- unique(sites_sample_count$site_colors)
+names(color_mapping) <- unique(sites_sample_count$site)
+
+# label for legend
+color_labels <- setNames(
+  paste0(c_sites$site, ": ", scales::comma(c_sites$num_of_participants)),
+  c_sites$site_country
+)
+
+# plot - Fig 1
+p_neurogap <- ggplot() +
+  geom_polygon(data=sub_world, aes(x = long, y = lat, group = group, fill = color), colour = "black") +
+  geom_point(data=sites_sample_count, aes(x = longitude, y = latitude, size = count, color = site, alpha=0.4), show.legend = c(size = TRUE, color = TRUE, alpha = FALSE)) + 
+  coord_fixed(xlim = c(13,50), ylim = c(-33.5,15)) + 
+  scale_color_manual(values = color_mapping, name = "Study sites and total counts", labels = color_labels) +
+  scale_fill_identity() +
+  scale_size(name = "Samples per recruitment site", breaks=c(50, 500, 1000, 2000, 4000, 6075)) +
+  theme_void() + 
+  theme(legend.title = element_text(size = 20, face = "bold"),
+        legend.text = element_text(size = 18), 
+        legend.key.size = unit(.6, "cm"),
+        legend.spacing.y = unit(0.3, 'cm'),
+        legend.key.height = unit(1, 'cm'),
+        legend.margin = margin(b = 20) ) +
+  guides(color = guide_legend(override.aes = list(size = 5)))
+
+p_neurogap
+
+ggsave('../plots/neurogap_sites_with_count.png', p_neurogap, width=12, height=10)
+```
+
+
+# 2c) Plot zoomed in on east Africa 
+```{r}
+# plot only East AFrican sites 
+sites_sample_count_EAfr <- sites_sample_count %>% filter(site != "UCT-South Africa")
+
+# annotate world table with neurogap info 
+sub_world_EAfr <- sub_world %>%
+  mutate(neurogap = ifelse(region == 'South Africa', 'No', neurogap),
+         color = ifelse(region == 'South Africa', 'lightgrey', color)) 
+
+color_mapping <- color_mapping[names(color_mapping) != "UCT-South Africa"]
+
+# label for legend
+color_labels <- color_labels[color_labels != "UCT-South Africa: 9,598"]
+
+p_eafr <- ggplot() +
+  geom_polygon(data=sub_world_EAfr, aes(x = long, y = lat, group = group, fill = color), colour = "black") +
+  geom_point(data=sites_sample_count_EAfr, aes(x = longitude, y = latitude, size = count, color = site, alpha=0.4), show.legend = c(size = TRUE, color = TRUE, alpha = FALSE)) + 
+  coord_fixed(xlim = c(29,52), ylim = c(-4.3,15)) + # zoom in on EAfr only 
+  scale_color_manual(values = color_mapping, name = "Study sites and total counts", labels = color_labels) +
+  scale_fill_identity() +
+  scale_size(name = "Samples per recruitment site", breaks=c(50, 500, 1000, 2000, 4000, 6075)) +
+  theme_void() + 
+  theme(legend.title = element_text(size = 20, face = "bold"),
+        legend.text = element_text(size = 18), 
+        legend.key.size = unit(.6, "cm"),
+        legend.spacing.y = unit(0.3, 'cm'),
+        legend.key.height = unit(1, 'cm'),
+        legend.margin = margin(b = 20) ) +
+  guides(color = guide_legend(override.aes = list(size = 5)))
+
+p_eafr
+
+# save plot 
+#ggsave('../plots/neurogap_EAfr_with_count.png', p_eafr, width=12, height=6.5)
+```
+  
+  
+# 3) other stats for manuscript 
+```{r}
+# case/control counts by site
+case_control_by_site <- tbl_annotated %>%
+  group_by(site) %>%
+  count(is_case) %>%
+  pivot_wider(names_from = is_case, values_from = n, values_fill = 0) 
+
+# female/male counts by site 
+sex_by_site <- tbl_annotated %>%
+  group_by(site) %>%
+  count(msex) %>%
+  pivot_wider(names_from = msex, values_from = n, values_fill = 0) 
+
+# age-at-interview summary by site 
+age_summary_by_site <- tbl_annotated %>%
+  group_by(site) %>%
+  summarise(
+    n = n(),
+    min_age = min(age_at_iview, na.rm = TRUE),
+    median_age = median(age_at_iview, na.rm = TRUE),
+    mean_age = mean(age_at_iview, na.rm = TRUE),
+    max_age = max(age_at_iview, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# combine summaries
+site_summary <- case_control_by_site %>%
+  full_join(sex_by_site, by = "site") %>%
+  full_join(age_summary_by_site, by = "site")
+
+# compute true overall totals directly from full dataset
+overall_row <- tbl_annotated %>%
+  summarise(
+    site = "Overall",
+    Case = sum(is_case == "Case", na.rm = TRUE),
+    Control = sum(is_case == "Control", na.rm = TRUE),
+    Female = sum(msex == "Female", na.rm = TRUE),
+    Male = sum(msex == "Male", na.rm = TRUE),
+    n = n(),
+    min_age = min(age_at_iview, na.rm = TRUE),
+    median_age = median(age_at_iview, na.rm = TRUE),
+    mean_age = mean(age_at_iview, na.rm = TRUE),
+    max_age = max(age_at_iview, na.rm = TRUE)
+  )
+
+# bind overall row to end of site summary 
+site_summary <- bind_rows(site_summary, overall_row) %>%
+  select(site, n, Case, Control, Female, Male, everything()) # put n as second column   
+
+# write out manuscript - supplimentary table 1
+#write.table(site_summary, '../data/supp1_overall_summary_stats.csv', sep = "\t", quote = F, row.names = F)
+```

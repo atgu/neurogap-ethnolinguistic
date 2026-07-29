@@ -1,0 +1,180 @@
+---
+title: "1b. Ethnicity Summaries"
+author: "Mary T. Yohannes"
+date: "2024-09-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(stringr)
+library(dplyr)
+library(knitr)
+library(ggplot2)
+require(stringi)
+library(tidyverse)
+library(reshape2)
+```
+
+# 1) Read in table
+```{r}
+# read in translated and updated patient's response table and remove samples that don't have phenotype information 
+tbl <- read.csv("../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
+```
+
+# 2) Data cleaning  
+```{r}
+# count how many individuals chose the following options for any of the 5 ethnicity fields 
+
+# Unknown - 65
+sum(rowSums(tbl %>% select(starts_with("ethnicity_")) == "Unknown", na.rm = TRUE) > 0)
+
+# Other (please specify) - 728
+sum(rowSums(tbl %>% select(starts_with("ethnicity_")) == "Other (please specify)", na.rm = TRUE) > 0)
+
+# Coloured Other - 2481
+sum(rowSums(tbl %>% select(starts_with("ethnicity_")) == "Coloured Other", na.rm = TRUE) > 0)
+
+# Other African - 23
+sum(rowSums(tbl %>% select(starts_with("ethnicity_")) == "Other African", na.rm = TRUE) > 0)
+
+# White - Other - 213
+sum(rowSums(tbl %>% select(starts_with("ethnicity_")) == "White - Other", na.rm = TRUE) > 0)
+
+# no entry for any of the ethnicity fields - 621
+sum(rowSums(is.na(tbl %>% select(num_range("ethnicity_", 1:5)))) == 5)
+
+# -----------------------------------------------
+
+# replace "Unknown" and "Other (please specify)" with NA so they are not included in subsequent counts 
+ethn_tbl <- tbl %>%
+  select(subj_id, starts_with("ethn"), -ethnicity_number, -ends_with("_other")) %>% # only ethnicity columns 
+  filter(!if_all(starts_with("ethn"), is.na)) %>% # drop the 621 samples that have no entries for any of the ethnicity fields 
+  mutate(across(-subj_id, ~ na_if(.x, "Unknown"))) %>% # replace "Unknown" with NA so that it's excluded from the counts
+  mutate(across(-subj_id, ~ na_if(.x, "Other (please specify)"))) %>% # do the same for "Other (please specify)", replace with NA 
+  filter(!if_all(starts_with("ethn"), is.na)) # drop any additional samples that have no entries for the 5 ethnicity fields after replacing "Unknown" and "Other (please specify)" with NA - removed additional 222 samples  
+
+# -----------------------------------------------
+
+# within each individual (row), check to see if the ethnicities reported across ethnicity_1–ethnicity_5 are all unique (no duplicates)
+ethn_tbl <- ethn_tbl %>%
+  mutate(duplicates = apply(select(., starts_with("ethnicity_")), 1, function(x) any(duplicated(na.omit(x)))))
+
+ethn_tbl %>% filter(duplicates == TRUE) # 14 samples 
+
+# consolidate duplicate ethnicity entries and only keep unique values
+clean_matrix <- t(apply(ethn_tbl[paste0("ethnicity_", 1:5)], 1,
+                        function(x) {u <- unique(na.omit(x)) 
+                        c(u, rep(NA, 5 - length(u)))}))
+
+ethn_tbl[paste0("ethnicity_", 1:5)] <- clean_matrix
+
+# sanity check 
+ethn_tbl %>% filter(duplicates == TRUE) # all 14 samples have been updated 
+
+# drop duplicates column 
+ethn_tbl <- ethn_tbl %>% select(-duplicates)
+```
+
+# 3a) Ethnicity summaries - general 
+```{r}
+# count distinct ethnicities reported across all 5 columns
+n_distinct(unlist(ethn_tbl[paste0("ethnicity_", 1:5)]), na.rm = TRUE)
+
+# how many ethnicities are reported per person - add as a column 
+ethn_tbl <- ethn_tbl %>% mutate(n_ethn = rowSums(!is.na(select(., ethnicity_1:ethnicity_5))))
+
+# mean of ethnicity count  
+mean(ethn_tbl$n_ethn, na.rm = T) # 1.193873
+
+# group individuals by the number of ethnicities they reported, then calculate for each group the number of individuals, the percentage of the total sample, and the total number of unique ethnicity values reported across those individuals
+ethn_summary <- ethn_tbl %>%
+  group_by(n_ethn) %>% # split data into groups based on how many ethnicities each person reported
+  summarise(
+    # count how many individuals are in that group
+    count = n(), 
+    # count how many unique ethnicity values appear in that group
+    distinct_ethnicities = n_distinct( 
+      unlist(across(starts_with("ethnicity_"))),
+      na.rm = TRUE),
+    # remove grouping after summarizing so mutate works on the whole table
+    .groups = "drop") %>%
+  mutate(percent = round(count / sum(count) * 100, 3)) # convert counts into percentages for plotting 
+```
+
+# 3b) Ethnicity summaries - by study site 
+```{r}
+# annotate study country and hub site 
+ethn_tbl_site <- ethn_tbl %>% left_join(select(tbl, subj_id, hub_site), by="subj_id")
+
+# use hub site to create a column that indicates the 5 cohorts ("Addis Ababa", "Kenya - KEMRI", "Kenya - MOI", "South Africa", "Uganda") with the countries they are located in
+ethn_tbl_site <- ethn_tbl_site %>%
+  mutate(site = case_when(
+    hub_site == "Addis Ababa" ~ "AAU-Ethiopia",
+    hub_site == "Cape Town" ~ "UCT-South Africa",
+    hub_site == "KEMRI" ~ "KEMRI-Kenya",
+    hub_site == "Makerere" ~ "MAKERERE-Uganda", 
+    hub_site == "Moi" ~ "MOI-Kenya",
+    hub_site == "Walter Sisulu" ~ "UCT-South Africa")) %>%
+  select(-hub_site)
+
+# add colors for each site for consistency across all plots
+ethn_tbl_site <- ethn_tbl_site %>%
+  mutate(site_colors = case_when(
+    site == "AAU-Ethiopia" ~ "#FF7F00",
+    site == "KEMRI-Kenya" ~ "#A65628",
+    site == "MOI-Kenya" ~ "#4DAF4A", 
+    site == "MAKERERE-Uganda" ~ "#377EB8", 
+    site == "UCT-South Africa" ~ "#984EA3"))
+
+# count distinct ethnicities per site - overall 
+ethn_tbl_site %>%
+  group_by(site) %>% # split by site and number of ethnicities reported
+  summarise(count_by_site = n(),
+            distinct_ethnicities = n_distinct(c_across(starts_with("ethnicity_")), na.rm = TRUE),
+    .groups = "drop") 
+
+# count and percentage per site - for each number of ethnicities reported (1-5)
+ethn_summary_site <- ethn_tbl_site %>%
+  group_by(site, n_ethn) %>% # split by site and number of ethnicities reported
+  summarise(
+    # count individuals in each site-by-n_ethn group
+    count_by_site = n(),
+    # count unique ethnicity values represented in each group
+    distinct_ethnicities = n_distinct(
+      unlist(across(starts_with("ethnicity_"))),
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) %>%
+  group_by(site) %>% # calculate percentages within each site
+  mutate(
+    percent_by_site = round(count_by_site / sum(count_by_site) * 100, 3)
+  ) %>%
+  ungroup()
+
+# plot
+p_ethn_site <- ggplot(ethn_summary_site, aes(x = n_ethn, y = percent_by_site, color = site)) +
+  geom_line(alpha = 0.7, size = 1.2) +
+  geom_point(size = 5, alpha = 0.8) +
+  scale_color_manual(values = setNames(ethn_tbl_site$site_colors, ethn_tbl_site$site)) + 
+  labs(x = "Number of Ethnicities", y = "Participant percentage", color = "Study sites") +
+  theme_classic() +
+  theme(legend.title = element_text(size = 16, face = "bold"),
+        legend.text = element_text(size = 13), 
+        legend.key.height = unit(.8, 'cm'),
+        axis.title = element_text(size = 16, face = "bold"),
+        axis.text = element_text(size = 14)) +
+  guides(color = guide_legend(override.aes = list(size = 5)))
+
+
+# save plot 
+ggsave("../plots/percentage_of_ethnicities_by_site.png", p_ethn_site, width = 10, height = 6)
+
+# mean by site 
+ethn_tbl_site %>%
+  group_by(site) %>%
+  summarise(mean_count = mean(n_ethn, na.rm = T))
+```
+

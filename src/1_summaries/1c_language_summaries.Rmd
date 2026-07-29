@@ -1,0 +1,304 @@
+---
+title: "1c. Language Summaries"
+author: "Mary T. Yohannes"
+date: "2024-09-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readr)
+library(stringr)
+library(dplyr)
+library(knitr)
+library(ggplot2)
+require(stringi)
+library(tidyverse)
+library(reshape2)
+
+library(grid)
+library(gridExtra)
+library(ggalluvial)
+library(gridExtra)
+```
+
+# 1) Read in tables
+```{r}
+# read in translated and updated patient's response table and remove samples that don't have phenotype information 
+tbl <- read.csv("../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
+
+# read in the restructured reference table 
+ref_tbl <- read.csv("../../../neurogap_prelimenary/data/NeuroGAP.value.reference.table.asof.05-09-24.csv")
+```
+
+# 2) Data cleaning
+```{r}
+# pre-given language options 
+lang_options <- ref_tbl %>% filter(grepl("^lang_.*_[1-3]$", Field.Name, ignore.case = TRUE)) %>% distinct(label) %>% mutate(label = trimws(label)) # 130 language choices pre-given by study including "Unknown" and "Other"
+
+# -----------------------------------------------
+
+# count how many individuals chose "Unknown" and "Other" entries for any of the language fields 
+
+# Unknown - 10
+sum(rowSums(tbl %>% select(matches("^lang_.*_[1-3]$")) == "Unknown", na.rm = TRUE) > 0)
+
+# Other - 1124
+sum(rowSums(tbl %>% select(matches("^lang_.*_[1-3]$")) == "Other", na.rm = TRUE) > 0)
+
+# no entry for any of the language fields - 19
+sum(rowSums(is.na(tbl %>% select(matches("^lang_.*_[1-3]$")))) == 21)
+
+# -----------------------------------------------
+
+# replace "Unknown" and "Other (please specify)" with NA so they are not included in subsequent counts 
+lang_tbl <- tbl %>%
+  select(subj_id, matches("^lang_.*_[1-3]$")) %>% # only language columns 
+  filter(!if_all(starts_with("lang"), is.na)) %>% # drop the 19 samples that have no entries for any of the language fields 
+  mutate(across(-subj_id, ~ na_if(.x, "Unknown"))) %>% # replace "Unknown" with NA so that it's excluded from the counts
+  mutate(across(-subj_id, ~ na_if(.x, "Other"))) %>% # do the same for "Other", replace with NA 
+  filter(!if_all(starts_with("lang"), is.na)) # drop any additional samples that have no entries for the 21 language fields after replacing "Unknown" and "Other" with NA - did not remove additional samples 
+
+# -----------------------------------------------
+
+# count the total number of individuals that reported a language for each generational group (include overall count - participants who reported at least one language in any column)
+
+groups <- c("self","mat","mgm","mgf","pat","pgm","pgf") # relatives 
+
+reported_counts <- c(
+  overall = sum(rowSums(!is.na(lang_tbl %>% select(starts_with("lang_")))) > 0),
+  sapply(groups, function(g) {
+    cols <- paste0("lang_", g, "_", 1:3)
+    sum(rowSums(!is.na(lang_tbl[, cols])) > 0)}))
+
+reported_counts
+
+# -----------------------------------------------
+
+# for each participant, check which generational group (self, mat, mgm...) has no entries for all of the 3 language columns 
+missing_tbl <- lang_tbl %>%
+  pivot_longer(cols = matches("^lang_.*_[1-3]$"),
+               names_to = c("group", "idx"),
+               names_pattern = "lang_(.*)_([1-3])",
+               values_to = "value") %>%
+  mutate(missing = is.na(value) | trimws(value) == "") %>%
+  group_by(subj_id, group) %>%
+  summarise(all_missing = all(missing), .groups = "drop") %>%
+  filter(all_missing) %>%
+  group_by(subj_id) %>%
+  summarise(missing_groups = paste(group, collapse = ", "))
+
+# annotate the missing information onto lang_tbl 
+lang_tbl <- lang_tbl %>%
+  left_join(missing_tbl, by = "subj_id")
+
+# overall: number of participants who had at least one relative group completely missing 
+n_distinct(missing_tbl$subj_id)
+
+# by relative group
+lang_tbl %>%
+  filter(missing_groups != "") %>% # keep only rows with missing groups
+  separate_rows(missing_groups, sep = ",\\s*") %>% 
+  count(missing_groups, name = "n_participants")
+
+# -----------------------------------------------
+
+# within each individual (row), check to see if the languages reported for each relative are all unique (no duplicates)
+
+# overall number of participants with a duplicate in at least one relative group
+lang_tbl %>% 
+  select(starts_with("dup_")) %>% 
+  rowSums(na.rm = TRUE) %>%
+  `>`(0) %>%
+  sum()
+
+# for each relative 
+for (g in groups) {
+  cols <- paste0("lang_", g, "_", 1:3) # among the three language columns 
+  lang_tbl[[paste0("dup_", g)]] <- apply(lang_tbl[, cols], 1, function(x) any(duplicated(na.omit(x)))) # check if there are duplicates
+}
+
+# count the number of participants who reported duplicate languages (grouped by relatives) 
+lang_tbl %>%
+  summarise(across(starts_with("dup_"), ~ sum(.x, na.rm = TRUE))) %>%
+  pivot_longer(everything(),
+               names_to = "relative",
+               values_to = "n_participants") %>%
+  mutate(relative = sub("dup_", "", relative))
+
+# consolidate duplicate language entries within each relative group and only keep unique values
+for (g in groups) {
+  cols <- paste0("lang_", g, "_", 1:3)
+  lang_tbl[, cols] <- t(apply(lang_tbl[, cols], 1, function(x) {
+    u <- unique(na.omit(x))
+    c(u, rep(NA, length(cols) - length(u)))
+  }))
+}
+
+# sanity check 
+lang_tbl %>% filter(dup_self == TRUE) # all 50 samples have been updated 
+
+# drop "dup_" columns 
+lang_tbl <- lang_tbl %>% select(-starts_with("dup"))
+```
+
+# 3a) Language summaries - general/by relatives 
+```{r}
+# count distinct languages reported: 
+
+# family/relative groups 
+lang_cols <- grep("^lang_*", names(lang_tbl), value = TRUE) # columns 
+groups <- c("self", "mat", "mgm", "mgf", "pat", "pgm", "pgf") # groups 
+
+# across the whole dataset 
+n_distinct(unlist(lang_tbl[lang_cols]), na.rm = TRUE)
+
+# per relative group
+sapply(groups, function(g) {
+  cols <- paste0("lang_", g, "_", 1:3)
+  n_distinct(unlist(lang_tbl[cols]), na.rm = TRUE)
+})
+
+# how many languages are reported per person in general - add as columns 
+lang_tbl <- lang_tbl %>%
+  mutate(n_lang = apply(select(., matches("^lang_.*_[1-3]$")), 1, function(x) n_distinct(na.omit(x))))
+
+# how many languages are reported per person PER relative - add as columns 
+lang_tbl <- lang_tbl %>%
+  mutate(!!!setNames(lapply(groups, function(g) rowSums(!is.na(select(., paste0("lang_", g, "_", 1:3))))), paste0("n_", groups)))
+
+# mean of language counts - overall and by relatives 
+lang_tbl %>%
+  select(starts_with("n_")) %>%
+  summarise(across(everything(), ~ mean(.x, na.rm = TRUE)))
+
+# do this for each relative group: group individuals by the number of languages they reported, then calculate for each language group the number of individuals, the percentage of the total sample, and the total number of unique language values reported across those individuals
+lang_long <- bind_rows(lapply(groups, function(g) {
+
+  n_col <- paste0("n_", g)
+
+  lang_tbl %>%
+    mutate(n_lang = .data[[n_col]],
+           relative = g,
+           languages = apply(select(., paste0("lang_", g, "_", 1:3)), 1, function(x) unique(na.omit(x)))) %>%
+    group_by(relative, n_lang) %>%
+    summarise(count = n(),
+              distinct_languages = n_distinct(unlist(languages)), 
+              .groups = "drop")}))
+
+# add percentage 
+lang_summary <- lang_long %>%
+  group_by(relative) %>%
+  mutate(percent = round(count / sum(count) * 100, 3)) %>%
+  ungroup()
+
+# plot the language counts by relative group
+p_lang_relative <- ggplot(lang_summary, aes(
+  x = factor(relative,
+             levels = c("self", "mat", "pat", "mgm", "pgm", "mgf", "pgf"),
+             labels = c("Participant",
+                        "Mother",
+                        "Father",
+                        "Maternal grandmother",
+                        "Paternal grandmother",
+                        "Maternal grandfather",
+                        "Paternal grandfather")),
+  y = percent,
+  fill = factor(n_lang, levels = c(0, 1, 2, 3)))) +
+  geom_bar(stat = "identity", position = position_stack(reverse = TRUE)) + 
+  labs(x = "Relative group", y = "Percentage", fill = "Number of languages") +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+
+# save plot 
+#ggsave("../plots/stacked_language_counts_by_relative_group.png", p_lang_relative, width = 10, height = 6)
+```
+
+# 3b) Language summaries - by study site 
+```{r}
+# annotate study country and hub site 
+lang_tbl_site <- lang_tbl %>% left_join(select(tbl, subj_id, hub_site), by="subj_id")
+
+# use hub site to create a column that indicates the 5 cohorts ("Addis Ababa", "Kenya - KEMRI", "Kenya - MOI", "South Africa", "Uganda") with the countries they are located in
+lang_tbl_site <- lang_tbl_site %>%
+  mutate(site = case_when(
+    hub_site == "Addis Ababa" ~ "AAU-Ethiopia",
+    hub_site == "Cape Town" ~ "UCT-South Africa",
+    hub_site == "KEMRI" ~ "KEMRI-Kenya",
+    hub_site == "Makerere" ~ "MAKERERE-Uganda", 
+    hub_site == "Moi" ~ "MOI-Kenya",
+    hub_site == "Walter Sisulu" ~ "UCT-South Africa")) %>%
+  select(-hub_site)
+
+# add colors for each site for consistency across all plots
+lang_tbl_site <- lang_tbl_site %>%
+  mutate(site_colors = case_when(
+    site == "AAU-Ethiopia" ~ "#FF7F00",
+    site == "KEMRI-Kenya" ~ "#A65628",
+    site == "MOI-Kenya" ~ "#4DAF4A", 
+    site == "MAKERERE-Uganda" ~ "#377EB8", 
+    site == "UCT-South Africa" ~ "#984EA3"))
+
+# count distinct languages per site - overall 
+lang_tbl_site %>%
+  group_by(site) %>% # split by site and number of languages reported
+  summarise(count = n(),
+            distinct_languages = n_distinct(c_across(starts_with("lang_")), na.rm = TRUE),
+            .groups = "drop") 
+
+# nested summary - do this for each study site: for each relative group, group individuals by the number of languages they reported, then calculate for each language group the number of individuals, the percentage of the total sample, and the total number of unique language values reported across those individuals
+lang_nested <- bind_rows(lapply(groups, function(g) {
+
+  n_col <- paste0("n_", g)
+  cols <- paste0("lang_", g, "_", 1:3)
+
+  lang_tbl_site %>%
+    mutate(n_lang = .data[[n_col]],
+           relative = g,
+           languages = apply(select(., all_of(cols)), 1, function(x) unique(na.omit(x)))) %>%
+    group_by(site, relative, n_lang) %>%
+    summarise(count = n(),
+              distinct_languages = n_distinct(unlist(languages)),
+              .groups = "drop")
+  }))
+
+# add percentages within each site × relative
+lang_nested <- lang_nested %>%
+  group_by(site, relative) %>%
+  mutate(percent = round(count / sum(count) * 100, 3)) %>%
+  ungroup()
+
+# plot faceted by site
+p_lang_site <- ggplot(lang_nested, aes(
+  x = factor(relative, 
+             levels = c("self","mat","pat","mgm","pgm","mgf","pgf")),
+  y = percent,
+  fill = factor(n_lang, levels = c(0,1,2,3)))) +
+  geom_bar(stat = "identity", position = position_stack(reverse = TRUE)) +
+  labs(x = "Relative group",
+       y = "Percentage",
+       fill = "Number of languages") +
+  facet_wrap(~ site, nrow=1) +
+  theme_classic() +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+
+# save plot 
+#ggsave("../plots/stacked_language_counts_by_relative_and_site.png", p_lang_site, width = 10, height = 6)
+
+
+# write out table for supplementary  
+#write.csv(lang_nested, "../data/language_counts_by_relative_and_site.csv", row.names = F)
+
+# mean by site and relative 
+vars <- c("n_lang", "n_self", "n_mat", "n_pat", "n_mgm", "n_pgm", "n_mgf", "n_pgf")
+
+site_means <- bind_rows(lapply(vars, function(v) {
+  lang_tbl_site %>%
+    group_by(site) %>%
+    summarise(
+      mean_count = mean(.data[[v]], na.rm = TRUE),
+      .groups = "drop") %>%
+    mutate(variable = v)}))
+
+site_means_wide <- site_means %>% pivot_wider(names_from = variable, values_from = mean_count) # wide format 
+```
