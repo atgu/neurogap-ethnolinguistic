@@ -15,20 +15,16 @@ library(ggplot2)
 require(stringi)
 library(tidyverse)
 library(reshape2)
-
-library(grid)
-library(gridExtra)
-library(ggalluvial)
-library(gridExtra)
+library(ggforce)
 ```
 
 # 1) Read in tables
 ```{r}
 # read in translated and updated patient's response table and remove samples that don't have phenotype information 
-tbl <- read.csv("../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
+tbl <- read.csv("../../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
 
 # read in the restructured reference table 
-ref_tbl <- read.csv("../../../neurogap_prelimenary/data/NeuroGAP.value.reference.table.asof.05-09-24.csv")
+ref_tbl <- read.csv("../../../../neurogap_prelimenary/data/NeuroGAP.value.reference.table.asof.05-09-24.csv")
 ```
 
 # 2) Data cleaning
@@ -156,8 +152,7 @@ n_distinct(unlist(lang_tbl[lang_cols]), na.rm = TRUE)
 # per relative group
 sapply(groups, function(g) {
   cols <- paste0("lang_", g, "_", 1:3)
-  n_distinct(unlist(lang_tbl[cols]), na.rm = TRUE)
-})
+  n_distinct(unlist(lang_tbl[cols]), na.rm = TRUE)})
 
 # how many languages are reported per person in general - add as columns 
 lang_tbl <- lang_tbl %>%
@@ -192,8 +187,8 @@ lang_summary <- lang_long %>%
   mutate(percent = round(count / sum(count) * 100, 3)) %>%
   ungroup()
 
-# plot the language counts by relative group
-p_lang_relative <- ggplot(lang_summary, aes(
+# 1) plot the language counts by relative group as *stacked bar plot* 
+p_lang_relative_bar <- ggplot(lang_summary, aes(
   x = factor(relative,
              levels = c("self", "mat", "pat", "mgm", "pgm", "mgf", "pgf"),
              labels = c("Participant",
@@ -208,10 +203,83 @@ p_lang_relative <- ggplot(lang_summary, aes(
   geom_bar(stat = "identity", position = position_stack(reverse = TRUE)) + 
   labs(x = "Relative group", y = "Percentage", fill = "Number of languages") +
   theme_classic() +
-  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+  theme(axis.text.x = element_text(angle = 30, hjust = 1)) + 
+  scale_fill_manual(values = c("0" = "grey90", "1" = "#99ccff", "2" = "#3385ff", "3" = "#003399")) +
+  geom_text(aes(label = ifelse(percent >= 5, paste0(round(percent, 1), "%"), ""), # only labels segments that are at least 5%
+                color = ifelse(as.character(n_lang) == "3", "white", "black")),
+            position = position_stack(vjust = 0.5, reverse = TRUE),
+            size = 4) +
+  scale_color_identity()
 
 # save plot 
-#ggsave("../plots/stacked_language_counts_by_relative_group.png", p_lang_relative, width = 10, height = 6)
+# ggsave("../../../1_demographics/plots/stacked_language_counts_by_relative_group.png", p_lang_relative_bar, width = 10, height = 6)
+
+# 2) plot the language counts by relative group as a *pie chart* and family pedigree 
+
+# define pedigree positions
+pedigree_positions <- data.frame(
+  relative = c("mgm", "mgf", "pgm", "pgf", "mat", "pat", "self"),
+  x = c(2, 4, 6, 8, 3, 7, 5),
+  y = c(3.5, 3.5, 3.5, 3.5, 2, 2, 1))
+
+# add positions to the language summary tbl 
+lang_pedigree <- lang_summary %>%
+  left_join(pedigree_positions, by = "relative")
+
+# create pie slice coordinates
+lang_pedigree <- lang_pedigree %>%
+  group_by(relative) %>%
+  arrange(n_lang) %>%
+  mutate(
+    ymax = cumsum(percent),
+    ymin = lag(ymax, default = 0),
+    start = 2*pi*ymin/100,
+    end = 2*pi*ymax/100) %>%
+  ungroup()
+
+# plot pedigree + pie charts
+p_lang_relative_pie <- ggplot() +
+  
+  # pedigree connecting lines
+  geom_segment(aes(x = 2, y = 3.5, xend = 4, yend = 3.5),  # maternal grandparent horizontal
+               linewidth = 0.5) +
+  geom_segment(aes(x = 3, y = 3.5, xend = 3, yend = 2.25), # maternal vertical to mother
+               linewidth = 0.5) +
+  geom_segment(aes(x = 6, y = 3.5, xend = 8, yend = 3.5),  # paternal grandparent horizontal
+               linewidth = 0.5) +
+  geom_segment(aes(x = 7, y = 3.5, xend = 7, yend = 2.25), # paternal vertical to father
+               linewidth = 0.5) +
+
+  # parent mating line
+  geom_segment(aes(x = 3, y = 2, xend = 7, yend = 2), linewidth = 0.5) +
+  
+  # vertical descent from parents
+  geom_segment(aes(x = 5, y = 2, xend = 5, yend = 1.4), linewidth = 0.5) +
+  
+  # line connecting to participant
+  geom_segment(aes(x = 5, y = 1.4, yend = 1.4), linewidth = 0.5) + 
+  
+  # add pedigree generation labels
+  geom_text(aes(x = 3, y = 4.35, label = "Maternal grandparents"), size = 4.8) +
+  geom_text(aes(x = 7, y = 4.35, label = "Paternal grandparents"), size = 4.8) +
+  geom_text(aes(x = 5, y = 2.25, label = "Parents"), size = 4.8) +
+  geom_text(aes(x = 5, y = 0.22, label = "Participant"), size = 4.8) +
+
+  # pie charts
+  geom_arc_bar(data = lang_pedigree, aes(x0 = x, y0 = y, r0 = 0, r = 0.55, start = start, end = end, fill = factor(n_lang)), 
+               color = "black", linewidth = 0.2) +
+  scale_fill_manual(values = c("0" = "#f0f0f0", "1" = "#99ccff", "2" = "#3385ff", "3" = "#003399"), name = "Number of languages") +
+  coord_fixed() +
+  xlim(0,10) +
+  ylim(0,4.5) +
+  theme_void() +
+  theme(legend.text = element_text(size = 13),
+        legend.title = element_text(size = 14),
+        legend.key.size = unit(0.7, "cm"),
+        plot.margin = margin(1, 2, 1, 2))
+
+# save plot
+#ggsave("../../../1_demographics/plots/pie_chart_language_counts_by_relative_group.png", p_lang_relative_pie, width = 10, height = 4)
 ```
 
 # 3b) Language summaries - by study site 
@@ -283,13 +351,16 @@ p_lang_site <- ggplot(lang_nested, aes(
   theme(axis.text.x = element_text(angle = 30, hjust = 1))
 
 # save plot 
-#ggsave("../plots/stacked_language_counts_by_relative_and_site.png", p_lang_site, width = 10, height = 6)
-
+#ggsave("../../../1_demographics/plots/stacked_language_counts_by_relative_and_site.png", p_lang_site, width = 10, height = 6)
 
 # write out table for supplementary  
 #write.csv(lang_nested, "../data/language_counts_by_relative_and_site.csv", row.names = F)
+```
 
-# mean by site and relative 
+# 4) Additional stats/plots for manuscript 
+
+# 4a) mean by site and relative 
+```{r}
 vars <- c("n_lang", "n_self", "n_mat", "n_pat", "n_mgm", "n_pgm", "n_mgf", "n_pgf")
 
 site_means <- bind_rows(lapply(vars, function(v) {
@@ -302,3 +373,157 @@ site_means <- bind_rows(lapply(vars, function(v) {
 
 site_means_wide <- site_means %>% pivot_wider(names_from = variable, values_from = mean_count) # wide format 
 ```
+
+# 4b) Do multilingual parents tend to have multilingual children? 
+```{r}
+# mother 
+cor.test(lang_tbl_site$n_self,
+         lang_tbl_site$n_mat,
+         method="spearman")
+
+# father
+cor.test(lang_tbl_site$n_self,
+         lang_tbl_site$n_pat,
+         method="spearman")
+
+# fit a model including both parents: holding the mother's language count constant, does the father's language count still predict the participant's language count? and vice versa 
+
+model <- lm(n_self ~ n_mat + n_pat, data = lang_tbl_site)
+summary(model)
+```
+
+# 4c) Similarity of reported languages among participants and relatives 
+
+## 4c-1) set up functions 
+```{r}
+# generalized function to compute Jaccard similarity between 2+ sets of relatives (NA only if ALL sets empty)
+similarity_fxn <- function(...) {
+  sets <- lapply(list(...), function(s) unique(na.omit(s)))
+  if (all(lengths(sets) == 0)) return(NA)
+  length(Reduce(intersect, sets)) / length(Reduce(union, sets))}
+
+# helper function 1: check whether a relative's language fields are fully missing (all 3 slots NA)
+fully_missing <- function(col1, col2, col3) {is.na(col1) & is.na(col2) & is.na(col3)}
+
+# helper function 2: summarize + plot any set of similarity columns
+summarize_similarity <- function(df, cols, labels, colors) {
+  
+  # calculate proportions for plotting 
+  tbl <- df %>%
+    select(all_of(cols)) %>%
+    pivot_longer(everything(), names_to = "group", values_to = "similarity") %>%
+    filter(!is.na(similarity)) %>%
+    mutate(similarity_rounded = round(similarity, 3)) %>%
+    group_by(group, similarity_rounded) %>%
+    summarise(n = n(), .groups = "drop") %>%
+    group_by(group) %>%
+    mutate(percent = 100 * n / sum(n))
+  
+  # plot as discrete bars
+  p <- ggplot(tbl, aes(x = factor(similarity_rounded), y = percent,
+                       fill = factor(group, levels = cols, labels = labels))) +
+    geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+    theme_classic() +
+    scale_fill_manual(values = setNames(colors, labels)) +
+    labs(x = "Similarity value", y = "Participants (%)", fill = NULL) +
+    theme(legend.position = "top",
+          legend.text = element_text(size = 14),
+          legend.key.size = unit(0.7, "cm"),
+          axis.title.x = element_text(size = 16, margin = margin(t = 10)),
+          axis.title.y = element_text(size = 16, margin = margin(r = 10)),
+          axis.text.x = element_text(size = 13),
+          axis.text.y = element_text(size = 13))
+
+  # descriptive stats for manuscript 
+  stats <- df %>%
+    summarise(mean_1 = mean(.data[[cols[1]]], na.rm = TRUE),
+              median_1 = median(.data[[cols[1]]], na.rm = TRUE),
+              sd_1 = sd(.data[[cols[1]]], na.rm = TRUE),
+              mean_2 = mean(.data[[cols[2]]], na.rm = TRUE),
+              median_2 = median(.data[[cols[2]]], na.rm = TRUE),
+              sd_2 = sd(.data[[cols[2]]], na.rm = TRUE))
+  names(stats) <- gsub("_1$", paste0("_", tolower(labels[1])), names(stats))
+  names(stats) <- gsub("_2$", paste0("_", tolower(labels[2])), names(stats))
+  
+  # mean difference computed directly from the data
+  mean_diff <- mean(df[[cols[1]]] - df[[cols[2]]], na.rm = TRUE)
+  
+  # proportion of participants more similar to one group vs. the other
+  proportions <- df %>%
+    summarise(group1_more = mean(.data[[cols[1]]] > .data[[cols[2]]], na.rm = TRUE),
+              group2_more = mean(.data[[cols[2]]] > .data[[cols[1]]], na.rm = TRUE),
+              equal = mean(.data[[cols[1]]] == .data[[cols[2]]], na.rm = TRUE))
+  names(proportions) <- c(paste0(tolower(labels[1]), "_more"), paste0(tolower(labels[2]), "_more"), "equal")
+  
+  # paired test: is similarity to one group systematically different from similarity to the other? Wilcoxon signed-rank used instead of paired t-test since similarity values are bounded [0,1], discrete, and unlikely to be normally distributed
+  test <- wilcox.test(df[[cols[1]]], df[[cols[2]]], paired = TRUE)
+
+  # put all results together 
+  list(tbl = tbl, plot = p, descriptives = stats, mean_difference = mean_diff, proportions = proportions, wilcox = test, n = nrow(df))}
+```
+
+## 4c-2) Self vs. mother/father
+```{r}
+# compute similarity values: 1 = exactly the same set of languages; 0 = no languages in common; between 0 & 1 = partial overlap
+lang_similarity <- lang_tbl_site %>%
+  
+  # drop any participant who is missing data for any relative involved in that specific comparison
+  filter(!fully_missing(lang_self_1, lang_self_2, lang_self_3),
+       !fully_missing(lang_mat_1,  lang_mat_2,  lang_mat_3),
+       !fully_missing(lang_pat_1,  lang_pat_2,  lang_pat_3)) %>%
+  rowwise() %>%
+  mutate(sim_mother = similarity_fxn(c(lang_self_1, lang_self_2, lang_self_3), c(lang_mat_1, lang_mat_2, lang_mat_3)),
+         sim_father = similarity_fxn(c(lang_self_1, lang_self_2, lang_self_3), c(lang_pat_1, lang_pat_2, lang_pat_3))) %>%
+  ungroup()
+
+results_parents <- summarize_similarity(lang_similarity, c("sim_mother", "sim_father"), c("Mother", "Father"), c("#ea801c", "#1a80bb"))
+results_parents$plot
+results_parents$descriptives
+results_parents$mean_difference
+results_parents$proportions
+results_parents$wilcox
+results_parents$tbl 
+results_parents$n
+
+# save plot 
+# ggsave("../../../1_demographics/plots/language_similarity_between_self_and_parents.png", results_parents$plot, width = 10, height = 6)
+```
+
+## 4c-3) Maternal (self-mother-mgm) vs. paternal (self-father-pgf) lineage
+```{r}
+# compute similarity values
+lineage_similarity <- lang_tbl_site %>%
+  
+  # drop any participant who is missing data for any relative involved in that specific comparison
+  filter(!fully_missing(lang_self_1, lang_self_2, lang_self_3),
+       !fully_missing(lang_mat_1,  lang_mat_2,  lang_mat_3),
+       !fully_missing(lang_pat_1,  lang_pat_2,  lang_pat_3),
+       !fully_missing(lang_mgm_1,  lang_mgm_2,  lang_mgm_3),
+       !fully_missing(lang_pgf_1,  lang_pgf_2,  lang_pgf_3)) %>%
+  rowwise() %>%
+  mutate(sim_maternal_line = similarity_fxn(c(lang_self_1, lang_self_2, lang_self_3), 
+                                            c(lang_mat_1, lang_mat_2, lang_mat_3),
+                                            c(lang_mgm_1, lang_mgm_2, lang_mgm_3)),
+         sim_paternal_line = similarity_fxn(c(lang_self_1, lang_self_2, lang_self_3),
+                                            c(lang_pat_1, lang_pat_2, lang_pat_3),
+                                            c(lang_pgf_1, lang_pgf_2, lang_pgf_3))) %>%
+  ungroup()
+
+results_lineage <- summarize_similarity(lineage_similarity, c("sim_maternal_line", "sim_paternal_line"), c("Maternal", "Paternal"), c("#ea801c", "#1a80bb"))
+results_lineage$plot
+results_lineage$descriptives
+results_lineage$mean_difference
+results_lineage$proportions
+results_lineage$wilcox
+results_lineage$tbl 
+results_lineage$n
+
+# save plot 
+# ggsave("../../../1_demographics/plots/language_similarity_between_self_and_lineages.png", results_lineage$plot, width = 10, height = 6)
+```
+
+
+
+
+
+
