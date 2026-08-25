@@ -20,7 +20,7 @@ library(reshape2)
 # 1a) Read in table
 ```{r}
 # read in translated and updated patient's response table and remove samples that don't have phenotype information 
-tbl <- read.csv("../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
+tbl <- read.csv("../../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
 ```
 
 # 1b) Annotate table with updated study site names and colors 
@@ -60,7 +60,7 @@ c_sites <- tbl_annotated %>%
 # 2b) Map of Africa with each study site colored (with sample sizes)
 ```{r}
 # read in table with geographic coordinates 
-annot_locs <- read.csv("../../../neurogap_prelimenary/data/neurogap_sites_count_geo_coordinates.csv") 
+annot_locs <- read.csv("../../../../neurogap_prelimenary/data/neurogap_sites_count_geo_coordinates.csv") 
 
 # annotate geographic coordinates for all sites 
 sites_sample_count <- tbl_annotated %>% group_by(site, study_site, site_colors) %>% count(name="count")
@@ -106,7 +106,7 @@ p_neurogap <- ggplot() +
 
 p_neurogap
 
-ggsave('../plots/neurogap_sites_with_count.png', p_neurogap, width=12, height=10)
+# ggsave('../plots/neurogap_sites_with_count.png', p_neurogap, width=12, height=10)
 ```
 
 

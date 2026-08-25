@@ -16,6 +16,8 @@ require(stringi)
 library(tidyverse)
 library(reshape2)
 library(ggforce)
+library(ggalluvial)
+library(patchwork)
 ```
 
 # 1) Read in tables
@@ -191,28 +193,28 @@ lang_summary <- lang_long %>%
 p_lang_relative_bar <- ggplot(lang_summary, aes(
   x = factor(relative,
              levels = c("self", "mat", "pat", "mgm", "pgm", "mgf", "pgf"),
-             labels = c("Participant",
-                        "Mother",
-                        "Father",
-                        "Maternal grandmother",
-                        "Paternal grandmother",
-                        "Maternal grandfather",
-                        "Paternal grandfather")),
+             labels = c("Participant", "Mother", "Father", "Maternal GM", "Paternal GM", "Maternal GF", "Paternal GF")),
   y = percent,
   fill = factor(n_lang, levels = c(0, 1, 2, 3)))) +
   geom_bar(stat = "identity", position = position_stack(reverse = TRUE)) + 
-  labs(x = "Relative group", y = "Percentage", fill = "Number of languages") +
+  labs(x = "Relative group", y = "Percentage", fill = "Number of\nlanguages") +
   theme_classic() +
-  theme(axis.text.x = element_text(angle = 30, hjust = 1)) + 
+  theme(axis.title = element_text(size = 20, face = "bold"),
+        axis.text.x = element_text(size = 15, angle = 30, hjust = 1),
+        axis.text.y = element_text(size = 15),
+        legend.text = element_text(size = 15),
+        legend.title = element_text(size = 16, margin = margin(b = 10)),
+        legend.key.size = unit(0.6, "cm"),
+        legend.key.spacing.y = unit(0.1, "cm")) + 
   scale_fill_manual(values = c("0" = "grey90", "1" = "#99ccff", "2" = "#3385ff", "3" = "#003399")) +
   geom_text(aes(label = ifelse(percent >= 5, paste0(round(percent, 1), "%"), ""), # only labels segments that are at least 5%
                 color = ifelse(as.character(n_lang) == "3", "white", "black")),
             position = position_stack(vjust = 0.5, reverse = TRUE),
-            size = 4) +
+            size = 6) +
   scale_color_identity()
 
 # save plot 
-# ggsave("../../../1_demographics/plots/stacked_language_counts_by_relative_group.png", p_lang_relative_bar, width = 10, height = 6)
+#ggsave("../../../1_demographics/plots/stacked_language_counts_by_relative_group.png", p_lang_relative_bar, width = 14, height = 7)
 
 # 2) plot the language counts by relative group as a *pie chart* and family pedigree 
 
@@ -260,23 +262,25 @@ p_lang_relative_pie <- ggplot() +
   geom_segment(aes(x = 5, y = 1.4, yend = 1.4), linewidth = 0.5) + 
   
   # add pedigree generation labels
-  geom_text(aes(x = 3, y = 4.35, label = "Maternal grandparents"), size = 4.8) +
-  geom_text(aes(x = 7, y = 4.35, label = "Paternal grandparents"), size = 4.8) +
-  geom_text(aes(x = 5, y = 2.25, label = "Parents"), size = 4.8) +
-  geom_text(aes(x = 5, y = 0.22, label = "Participant"), size = 4.8) +
+  geom_text(aes(x = 3, y = 4.35, label = "Maternal grandparents"), size = 6) +
+  geom_text(aes(x = 7, y = 4.35, label = "Paternal grandparents"), size = 6) +
+  geom_text(aes(x = 5, y = 2.25, label = "Parents"), size = 6) +
+  geom_text(aes(x = 5, y = 0.22, label = "Participant"), size = 6) +
 
   # pie charts
   geom_arc_bar(data = lang_pedigree, aes(x0 = x, y0 = y, r0 = 0, r = 0.55, start = start, end = end, fill = factor(n_lang)), 
                color = "black", linewidth = 0.2) +
-  scale_fill_manual(values = c("0" = "#f0f0f0", "1" = "#99ccff", "2" = "#3385ff", "3" = "#003399"), name = "Number of languages") +
+  scale_fill_manual(values = c("0" = "#f0f0f0", "1" = "#99ccff", "2" = "#3385ff", "3" = "#003399"), name = "Number of\nlanguages") +
   coord_fixed() +
   xlim(0,10) +
   ylim(0,4.5) +
   theme_void() +
-  theme(legend.text = element_text(size = 13),
-        legend.title = element_text(size = 14),
-        legend.key.size = unit(0.7, "cm"),
-        plot.margin = margin(1, 2, 1, 2))
+  theme(legend.text = element_text(size = 15),
+      legend.title = element_text(size = 16, margin = margin(b = 10, r = 5)),
+      legend.key.size = unit(0.7, "cm"),
+      plot.margin = margin(1, 25, 1, 2),
+      legend.key.spacing.y = unit(0.1, "cm"),
+      legend.box.spacing = unit(-2, "cm"))
 
 # save plot
 #ggsave("../../../1_demographics/plots/pie_chart_language_counts_by_relative_group.png", p_lang_relative_pie, width = 10, height = 4)
@@ -343,18 +347,25 @@ p_lang_site <- ggplot(lang_nested, aes(
   y = percent,
   fill = factor(n_lang, levels = c(0,1,2,3)))) +
   geom_bar(stat = "identity", position = position_stack(reverse = TRUE)) +
-  labs(x = "Relative group",
-       y = "Percentage",
-       fill = "Number of languages") +
+  labs(x = "Relative group", y = "Percentage", fill = "Number of\nlanguages") +
   facet_wrap(~ site, nrow=1) +
   theme_classic() +
-  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+  theme(axis.title = element_text(size = 20, face = "bold"),
+        axis.text.x = element_text(size = 14, angle = 50, hjust = 1),
+        axis.text.y = element_text(size = 15),
+        legend.text = element_text(size = 15),
+        legend.title = element_text(size = 16, margin = margin(b = 10)),
+        legend.key.size = unit(0.6, "cm"),
+        legend.key.spacing.y = unit(0.1, "cm"),
+        strip.text = element_text(size = 15, face = "bold")) +
+  scale_fill_manual(values = c("0" = "grey90", "1" = "#99ccff", "2" = "#3385ff", "3" = "#003399")) 
+ 
 
 # save plot 
-#ggsave("../../../1_demographics/plots/stacked_language_counts_by_relative_and_site.png", p_lang_site, width = 10, height = 6)
+#ggsave("../../../1_demographics/plots/stacked_language_counts_by_relative_and_site.png", p_lang_site, width = 15, height = 6)
 
 # write out table for supplementary  
-#write.csv(lang_nested, "../data/language_counts_by_relative_and_site.csv", row.names = F)
+#write.csv(lang_nested, "../../../1_demographics/data/language_counts_by_relative_and_site.csv", row.names = F)
 ```
 
 # 4) Additional stats/plots for manuscript 
@@ -396,7 +407,7 @@ summary(model)
 
 ## 4c-1) set up functions 
 ```{r}
-# generalized function to compute Jaccard similarity between 2+ sets of relatives (NA only if ALL sets empty)
+# generalized function to compute Jaccard similarity between 2+ sets of relatives (NA only if ALL sets are empty)
 similarity_fxn <- function(...) {
   sets <- lapply(list(...), function(s) unique(na.omit(s)))
   if (all(lengths(sets) == 0)) return(NA)
@@ -408,32 +419,32 @@ fully_missing <- function(col1, col2, col3) {is.na(col1) & is.na(col2) & is.na(c
 # helper function 2: summarize + plot any set of similarity columns
 summarize_similarity <- function(df, cols, labels, colors) {
   
-  # calculate proportions for plotting 
-  tbl <- df %>%
+  # long-format data for plotting - raw similarity values
+  df_long <- df %>%
     select(all_of(cols)) %>%
     pivot_longer(everything(), names_to = "group", values_to = "similarity") %>%
     filter(!is.na(similarity)) %>%
+    mutate(group = factor(group, levels = cols, labels = labels))
+  
+  # calculate proportions for manuscript table
+  tbl <- df_long %>%
     mutate(similarity_rounded = round(similarity, 3)) %>%
     group_by(group, similarity_rounded) %>%
     summarise(n = n(), .groups = "drop") %>%
     group_by(group) %>%
     mutate(percent = 100 * n / sum(n))
   
-  # plot as discrete bars
-  p <- ggplot(tbl, aes(x = factor(similarity_rounded), y = percent,
-                       fill = factor(group, levels = cols, labels = labels))) +
-    geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  # violin plot of raw similarity distributions
+  p <- ggplot(df_long, aes(x = group, y = similarity, fill = group)) +
+    geom_violin(alpha = 0.6, trim = FALSE) +
     theme_classic() +
     scale_fill_manual(values = setNames(colors, labels)) +
-    labs(x = "Similarity value", y = "Participants (%)", fill = NULL) +
-    theme(legend.position = "top",
-          legend.text = element_text(size = 14),
-          legend.key.size = unit(0.7, "cm"),
-          axis.title.x = element_text(size = 16, margin = margin(t = 10)),
+    labs(x = NULL, y = "Similarity value", fill = NULL) +
+    theme(legend.position = "none",
           axis.title.y = element_text(size = 16, margin = margin(r = 10)),
-          axis.text.x = element_text(size = 13),
+          axis.text.x = element_text(size = 14),
           axis.text.y = element_text(size = 13))
-
+  
   # descriptive stats for manuscript 
   stats <- df %>%
     summarise(mean_1 = mean(.data[[cols[1]]], na.rm = TRUE),
@@ -484,9 +495,6 @@ results_parents$proportions
 results_parents$wilcox
 results_parents$tbl 
 results_parents$n
-
-# save plot 
-# ggsave("../../../1_demographics/plots/language_similarity_between_self_and_parents.png", results_parents$plot, width = 10, height = 6)
 ```
 
 ## 4c-3) Maternal (self-mother-mgm) vs. paternal (self-father-pgf) lineage
@@ -509,7 +517,7 @@ lineage_similarity <- lang_tbl_site %>%
                                             c(lang_pgf_1, lang_pgf_2, lang_pgf_3))) %>%
   ungroup()
 
-results_lineage <- summarize_similarity(lineage_similarity, c("sim_maternal_line", "sim_paternal_line"), c("Maternal", "Paternal"), c("#ea801c", "#1a80bb"))
+results_lineage <- summarize_similarity(lineage_similarity, c("sim_maternal_line", "sim_paternal_line"), c("Maternal", "Paternal"), c("#c23b0e", "#001f4d"))
 results_lineage$plot
 results_lineage$descriptives
 results_lineage$mean_difference
@@ -517,13 +525,194 @@ results_lineage$proportions
 results_lineage$wilcox
 results_lineage$tbl 
 results_lineage$n
-
-# save plot 
-# ggsave("../../../1_demographics/plots/language_similarity_between_self_and_lineages.png", results_lineage$plot, width = 10, height = 6)
 ```
 
+## 4c-4) combine plots into one 
+```{r}
+combined_violin <- results_parents$plot + results_lineage$plot + plot_layout(axes = "collect") & coord_cartesian(ylim = c(-0.1, 1.06))
+combined_violin
 
+# save combined plot 
+# ggsave("../../../1_demographics/plots/language_similarity_between_families.png", combined_violin, width = 10, height = 6)
+```
 
+# 5) Language shift: alluvial plots showing language frequency changes across the 3 generations 
 
+## 5a) calculate values 
+```{r}
+# convert into a long table to make counting easier  
+lang_count <- lang_tbl %>%
+  select(subj_id, starts_with("lang")) %>%   # keep participant id so we can average per participant
+  pivot_longer(-subj_id, names_to = "relative", values_to = "language") %>%
+  filter(!is.na(language)) %>%
+  mutate(group = str_extract(relative, "(?<=lang_)[a-z]+")) %>%  # extract relative group label from column name (ex. "lang_self_1" -> "self")
+  mutate(generation = case_when(group == "self" ~ "Participant",
+                                 group %in% c("mat", "pat") ~ "Parents",
+                                 group %in% c("mgm", "mgf", "pgm", "pgf") ~ "Grandparents"))
 
+# count each language's occurrences PER PARTICIPANT within each generation (ex. a participant reporting "Amharic" for both mother and father contributes n = 2 for the parents generation)
+lang_count_per_participant <- lang_count %>% count(subj_id, generation, language)
+
+# number of possible relatives contributing to each generation (used as the averaging denominator)
+n_relatives_gen <- c("Participant" = 1, "Parents" = 2, "Grandparents" = 4)
+
+# average each language's count per participant within its generation (ex. Amharic reported for both parents -> (1+1)/2 = 1; reported for only father -> 1/2 = 0.5)
+lang_avg_per_participant <- lang_count_per_participant %>% mutate(avg_count = n / n_relatives_gen[generation])
+
+# aggregate averaged counts across all participants, per generation & language
+lang_count_gen <- lang_avg_per_participant %>%
+  group_by(generation, language) %>%
+  summarise(n = sum(avg_count), .groups = "drop")
+
+# calculate each language's percentage WITHIN its generation, then find the max across generations - to know which languages to use for our analysis (>=3% frequency) -> 11 languages 
+qualifying_languages <- lang_count_gen %>%
+  group_by(generation) %>%
+  mutate(percent = 100 * n / sum(n)) %>%
+  ungroup() %>%
+  group_by(language) %>%
+  summarise(max_percent = max(percent)) %>%
+  filter(max_percent >= 3) %>%
+  pull(language)
+
+# recode non-qualifying languages as "Other(<3%)" in the counts-by-generation table, then re-aggregate
+lang_count_gen <- lang_count_gen %>%
+  mutate(language = ifelse(language %in% qualifying_languages, as.character(language), "Other(<3%)")) %>%
+  group_by(generation, language) %>%
+  summarise(n = sum(n), .groups = "drop")
+
+# calculate the ratio of each language within each generation (ex. ratio for "Acholi" language in the parent generation would be the averaged count of that language divided by the sum of all averaged language counts in the parent generation)
+lang_ratio_gen <- lang_count_gen %>% group_by(generation) %>% mutate(ratio = n/sum(n))
+
+# read in table from Yakov that has language family information - to use for plotting
+lang_code_fam <- read.csv("../../../../external_datasets/data_from_yakov/LanguageCodes_withLangFamilies.csv") 
+
+# annotate language family column onto ratio table 
+lang_ratio_gen <- lang_ratio_gen %>% 
+  left_join(select(lang_code_fam, Langauge, lang_family_manual), by = c("language" = "Langauge")) %>%
+  mutate(lang_family_manual = ifelse(language == "Other(<3%)", "Other(<3%)", lang_family_manual))
+```
+
+## 5b) plot 
+```{r}
+# preset theme for alluvial plots 
+alluvial_theme <- theme_classic() +
+  theme(axis.title = element_text(size = 25, face = "bold"),
+        axis.text = element_text(size = 24, face = "bold"),
+        legend.title = element_text(size = 24, face = "bold"),
+        legend.text = element_text(size = 23),
+        legend.key.width = unit(0.5, "cm"),
+        legend.key.height = unit(1.2, "cm"))
+
+# preset scales for alluvial plots 
+alluvial_scales <- list(
+  scale_x_discrete(expand = expansion(mult = c(0.1, 0.03))),
+  scale_y_continuous(expand = expansion(mult = c(0.02, 0.02))))
+
+### FOR PLOT A 
+
+# colors for language families 
+lang_family_colors <- c("Nilo-Saharan" = "#00B0F6",
+                         "Indo-European-Afrikaans" = "#00BF7D",
+                         "Afro-Asiatic" = "#F8766D",
+                         "Atlantic-Congo" = "#A3A500",
+                         "West-Indo-European" = "#E76BF3",
+                         "Other(<3%)" = "grey90")
+  
+# order language families by ascending ratio within participant generation (aggregated to family level) 
+family_order <- lang_ratio_gen %>%
+  filter(generation == "Participant") %>%
+  group_by(lang_family_manual) %>%
+  summarise(ratio = sum(ratio)) %>%
+  arrange(ratio) %>%
+  pull(lang_family_manual)
+
+# force "Other" to the very last so it lands at the bottom of the stack
+family_order <- c(setdiff(family_order, "Other(<3%)"), "Other(<3%)")
+
+# apply factor levels to lang_family_manual
+lang_ratio_gen <- lang_ratio_gen %>% mutate(lang_family_manual = factor(lang_family_manual, levels = family_order))
+
+# Plot A: colored by language family 
+alluvial_a <- lang_ratio_gen %>%
+  ggplot(aes(x = generation, stratum = lang_family_manual, alluvium = language,
+             y = ratio, fill = lang_family_manual, label = language)) +
+  geom_stratum(alpha = .5) +
+  geom_alluvium() +
+  scale_fill_manual(values = lang_family_colors, drop = FALSE) +
+  labs(x = NULL, y = "Ratio", fill = "Language family") +
+  guides(fill = guide_legend(nrow = 1, keywidth = unit(1.5, "cm"))) +
+  alluvial_theme + alluvial_scales
+
+### FOR PLOT B
+
+# shade-per-language within-family, tied to each family's base color
+lang_shade_map <- lang_ratio_gen %>%
+  filter(lang_family_manual != "Other(<3%)") %>%
+  group_by(lang_family_manual) %>%
+  mutate(shade = colorRampPalette(c(lang_family_colors[as.character(lang_family_manual)][1], "black"))(n() + 2)[1:n()]) %>%
+  ungroup()
+
+lang_shade_colors <- setNames(lang_shade_map$shade, lang_shade_map$language)
+lang_shade_colors["Other(<3%)"] <- "grey90"
+
+# order languages by ascending ratio within participant generation 
+participant_order <- lang_ratio_gen %>%
+  filter(generation == "Participant") %>%
+  arrange(ratio) %>%
+  pull(language)
+
+# force "Other(<3%)" to the very front so it lands at the bottom of the stack
+participant_order <- c(setdiff(participant_order, "Other(<3%)"), "Other(<3%)")
+
+# order ratio table accordingly 
+lang_ratio_gen <- lang_ratio_gen %>% mutate(language = factor(language, levels = participant_order))
+
+# pre-compute each stratum's height per generation - to be used for texts within plot 
+lang_ratio_gen_labeled <- lang_ratio_gen %>%
+  group_by(generation) %>%
+  mutate(stratum_height = ratio / sum(ratio),
+         display_label = ifelse(language == "Other(<3%)", "", 
+                        str_replace(as.character(language), " or ", "/\n "))) %>%
+  ungroup()
+
+# Plot B: colored by individual language, shaded within family 
+alluvial_b <- lang_ratio_gen_labeled %>%
+  ggplot(aes(x = generation, stratum = language, alluvium = language,
+             y = ratio, fill = language, label = display_label)) +
+  geom_stratum(alpha = .5, width = 0.38) +
+  geom_alluvium(width = 0.38) +
+  geom_text(stat = "stratum", aes(size = stratum_height), hjust = 0.5, vjust = 0.5, lineheight = 0.85) +
+  scale_size_continuous(range = c(4, 10), guide = "none") +
+  scale_fill_manual(values = lang_shade_colors, drop = FALSE) +
+  labs(x = NULL, y = NULL) +
+  guides(fill = "none") +
+  alluvial_theme + alluvial_scales
+
+# combine side by side: shared y-axis from Plot A, shared bottom legend 
+combined_alluvial <- (alluvial_a + plot_spacer() + alluvial_b) +
+  plot_layout(guides = "collect", axes = "collect", widths = c(1, 0.08, 1)) +
+  plot_annotation(tag_levels = "A") &
+  theme(legend.position = "bottom", plot.tag = element_text(size = 26, face = "bold"))
+
+# save combined plot 
+# ggsave("../../../1_demographics/plots/alluvial_combined_with_other.png", combined_alluvial, width = 24, height = 14)
+```
+
+######## additional code ######
+# put map, ethnicity, language plots together for Figure 1 of the manuscript 
+```{r}
+# run the code that generates these plots in their respective R nbs first 
+plot_a <- p_neurogap
+plot_b <- p_ethn_site
+plot_c <- p_lang_relative_pie
+
+# put them together 
+combined_figure1 <- (plot_a + plot_b) / plot_c +
+  plot_layout(heights = c(0.5, 0.5)) +  
+  plot_annotation(tag_levels = "A") &
+  theme(plot.tag = element_text(size = 26, face = "bold"))
+
+# save plot 
+#ggsave("../../../1_demographics/plots/figure1_combined.png", combined_figure1, width = 20, height = 15, dpi = 300)
+```
 

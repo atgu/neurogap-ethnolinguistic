@@ -20,7 +20,7 @@ library(reshape2)
 # 1) Read in table
 ```{r}
 # read in translated and updated patient's response table and remove samples that don't have phenotype information 
-tbl <- read.csv("../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
+tbl <- read.csv("../../../../neurogap_prelimenary/data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% filter(imputed_genetic_data_NOpheno == "no")
 ```
 
 # 2) Data cleaning  
@@ -170,7 +170,7 @@ p_ethn_site <- ggplot(ethn_summary_site, aes(x = n_ethn, y = percent_by_site, co
 
 
 # save plot 
-ggsave("../plots/percentage_of_ethnicities_by_site.png", p_ethn_site, width = 10, height = 6)
+# ggsave("../plots/percentage_of_ethnicities_by_site.png", p_ethn_site, width = 10, height = 6)
 
 # mean by site 
 ethn_tbl_site %>%
