@@ -1,0 +1,65 @@
+---
+title: "1a. Translate NeuroGAP patients' demographics response codes"
+author: "Mary T. Yohannes"
+date: "2023-09-19"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(tibble)
+library(tidyverse)
+library(splitstackshape)
+library(stringr)
+library(tidyr)
+```
+
+# 1) Translate response codes using a reference table and save table 
+```{r}
+# read in file with individual responses 
+response_tbl <- read.csv("../../external_datasets/NeuroGAP-P_Release8_as-of-2023-08-29.csv", na.strings=c("","NA")) # 42953 rows and 542 columns 
+
+# read in file used to decode patient responses in the previous table 
+fields_code_tbl <- read.csv("../../external_datasets/NeuroGAP-P_Release8_DD_as-of-2023-08-29.csv", na.strings=c("","NA")) # 461 rows 
+
+# exclude rows that don't have code values - those that are direct responses 
+fields_code_tbl <- fields_code_tbl[which(grepl(",",fields_code_tbl$Coded.Values.OR.Formula)),] # 387 rows 
+
+# exclude rows that have "Calculated" responses 
+fields_code_tbl <- fields_code_tbl[!fields_code_tbl$Field.Type == "Calculated",] # 379 rows
+
+# subset reference table to field-names and code-values columns only 
+fields_code_tbl <- fields_code_tbl %>% select(Field.Name, Coded.Values.OR.Formula) # 2 columns 
+
+# separate code values into multiple individual columns  
+fields_code_tbl2 <- fields_code_tbl %>% separate(Coded.Values.OR.Formula, into = paste0('c', seq_len(max(str_count(fields_code_tbl$Coded.Values.OR.Formula, '\n')+1, na.rm = T))), sep = '\n', fill = 'right')
+
+# organize reference table to desired format to make decoding easier - 4957 rows     
+ref_tbl <- fields_code_tbl2 %>% 
+  gather(group, value, -Field.Name) %>% 
+  drop_na(value) %>%
+  separate(value, into = c("value", "label"), sep = ",", extra = "merge") %>% 
+  mutate_at('value', as.numeric)%>%
+  arrange(Field.Name, value)%>%
+  select(!(group))
+
+# subset the reference table to field names that are column fields in the response table - there are more field names in the reference table than we have response for
+ref_tbl <- ref_tbl[ref_tbl$Field.Name %in% names(response_tbl),] # 4859 rows 
+
+# write out the restructured reference table for subsequent analyses 
+#write.csv(ref_tbl, "../data/NeuroGAP.value.reference.table.asof.05-09-24.csv", row.names = F)
+
+# loop across the unique values from the 'Field.Name' column of 'ref_tbl' in the original, subset the ref_tbl that matches the column name (cur_column()), select the columns 2 and 3, deframe to a named vector and match with the values of the column for replacement
+translated_tbl <- response_tbl %>% 
+  mutate(across(all_of(unique(ref_tbl$Field.Name)), ~(ref_tbl %>%
+                                                        filter(Field.Name == cur_column()) %>%
+                                                        select(-Field.Name) %>%
+                                                        deframe)[as.character(.x)]))
+
+# remove trailing and leading whitespaces from character columns
+translated_tbl <- translated_tbl %>% mutate(across(where(is.character), str_trim)) 
+
+# write out translated table for future use 
+#write.csv(translated_tbl, "../data/NeuroGAP.translated.patient.response.asof.09-21-23.csv", row.names = F)
+```

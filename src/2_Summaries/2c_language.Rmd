@@ -1,5 +1,5 @@
 ---
-title: "1c. Language Summaries"
+title: "2c. Language Summaries"
 author: "Mary T. Yohannes"
 date: "2024-09-25"
 output: html_document
@@ -583,8 +583,8 @@ lang_count_gen <- lang_count_gen %>%
 # calculate the ratio of each language within each generation (ex. ratio for "Acholi" language in the parent generation would be the averaged count of that language divided by the sum of all averaged language counts in the parent generation)
 lang_ratio_gen <- lang_count_gen %>% group_by(generation) %>% mutate(ratio = n/sum(n))
 
-# read in table from Yakov that has language family information - to use for plotting
-lang_code_fam <- read.csv("../../../../external_datasets/data_from_yakov/LanguageCodes_withLangFamilies.csv") 
+# read in language table from the pilot study (curated by Yakov) which has language family information - to use for plotting
+lang_code_fam <- read.csv("../../../../external_datasets/LanguageCode_from_pilotStudy.csv") 
 
 # annotate language family column onto ratio table 
 lang_ratio_gen <- lang_ratio_gen %>% 

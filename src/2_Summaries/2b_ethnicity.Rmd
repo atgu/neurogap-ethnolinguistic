@@ -1,5 +1,5 @@
 ---
-title: "1b. Ethnicity Summaries"
+title: "2b. Ethnicity Summaries"
 author: "Mary T. Yohannes"
 date: "2024-09-25"
 output: html_document

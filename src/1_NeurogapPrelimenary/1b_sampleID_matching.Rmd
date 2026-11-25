@@ -1,0 +1,145 @@
+---
+title: "1b. Match ids between the genetics and phenotype/demographics data using bge manifest"
+author: "Mary T. Yohannes"
+date: "2024-09-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+```
+
+# read in files 
+```{r}
+# read in the fam file of the imputed NeuroGAP genetic data
+imputed_fam <- read.table("../../external_datasets/NeuroGAP_impted_final_INFO0.8_rsIDs.fam", sep="\t") 
+
+# read in NeuroGAP translated patient response table - phenotype/demographic data
+response_tbl <- read.csv("../data/NeuroGAP.translated.patient.response.asof.09-21-23.csv") 
+
+# read in BGE manifest table for id matching 
+bge_manifest <- read.csv("../../external_datasets/BGE_HailCallset_Wave2_Manifest_02202024.csv") 
+```
+
+# 1a) first match the ids in the imputed genetic fam file with the ids in the bge manifest 
+```{r}
+# indicate which ids match between the imputed fam and BGE manifest 
+imputedFAM_manifest <- imputed_fam %>%
+  select(V2) %>% # only interested in the ID column 
+  mutate(matched_BGEmanifest = ifelse(V2 %in% bge_manifest$SUBJECT_ID, "yes", "no")) # 30,261 match = "yes", 8,536 unmatch = "no" 
+
+# some IDs did not match because there are character differences among ids in the two files - "-" in the imputed fam file needs to be replaced with "." to match with the bge manifest SUBJECT_ID column 
+imputedFAM_manifest_altered <- imputedFAM_manifest %>%
+  mutate(imputed_fam_id = V2) %>% # copy the unedited id column for backup  
+  mutate(across(V2, ~ if_else(matched_BGEmanifest == "no", gsub("-", "\\.", .), .))) %>% # for those samples that didn't match with the bge manifest, edit their ids by replacing "-" with "." 
+  mutate(across(matched_BGEmanifest, ~ if_else(matched_BGEmanifest == "no" & V2 %in% bge_manifest$SUBJECT_ID, "yes", .))) %>% # for those samples that didn't match with the bge manifest and had their ids altered, check again if their ids match now that they've been altered. if they match, update their values from a "no" to "yes" in matched_BGEmanifest column 
+  mutate(hypen_to_period = if_else(V2 != imputed_fam_id & matched_BGEmanifest == "yes", "yes", "no")) # column to indicate which samples were altered 
+
+# some IDs are still not matching because there are additional character differences among ids in the imputed fam and bge manifest - "_" in the imputed fam file needs to be replaced with " " to match with the bge manifest SUBJECT_ID column 
+imputedFAM_manifest_altered2 <- imputedFAM_manifest_altered %>%
+  mutate(across(V2, ~ if_else(matched_BGEmanifest == "no", gsub("_", " ", .), .))) %>% # for those samples that are still not matching with the bge manifest SUBJECT_ID column, edit their ids by replacing "_" with " " 
+  mutate(across(matched_BGEmanifest, ~ if_else(matched_BGEmanifest == "no" & V2 %in% bge_manifest$SUBJECT_ID, "yes", .))) %>% # for those samples that are not matching and just had the "_" in their ids replaced with a space, check again if their ids match to the bge manifest now that the ids have been altered. if they match, update their values from a "no" to "yes" in matched_BGEmanifest column 
+  mutate(underscore_to_space = if_else(V2 != imputed_fam_id & hypen_to_period == "no", "yes", "no")) %>% # column to indicate which samples were just altered 
+  rename(imputed_fam_id_altered_to_match_BGEmanifest = V2) # rename column name of the altered ids 
+
+# sanity check that all ids in the imputed fam file are also present/match to those in the BGE manifest, specifically the SUBJECT_ID column
+table(imputedFAM_manifest_altered2$matched_BGEmanifest) # all should be yes 
+
+# sample count for reporting and sanity check 
+paste("# of first id matchs between imputed fam and BGE manifest = ", nrow(imputedFAM_manifest %>% filter(matched_BGEmanifest=="yes"))) # 30261 
+
+paste("# of first id mismatchs between imputed fam and BGE manifest = ", nrow(imputedFAM_manifest %>% filter(matched_BGEmanifest=="no"))) # 8536
+
+paste("# of ids matched with BGE manifest after replacing '-' with '.' in imputed fam ids = ", nrow(imputedFAM_manifest_altered %>% filter(hypen_to_period=="yes"))) # 8452
+
+paste("# of ids mismatched with BGE manifest after replacing '-' with '.' in imputed fam ids = ", nrow(imputedFAM_manifest_altered %>% filter(V2 != imputed_fam_id & hypen_to_period=="no"))) # 84
+
+paste("# of ids matched with BGE manifest after replacing '-' with '.' and '_' with ' ' in imputed fam ids = ", nrow(imputedFAM_manifest_altered2 %>% filter(underscore_to_space=="yes"))) # 84
+```
+
+# 1b) now that all ids in the imputed genetic fam file have been altered and matched to the ids in the bge manifest, annotate any additional ids that we can use to match with the ids in the phenotype/demographic data 
+```{r}
+# grab the altered and original imputed fam ids in a separate table and annotate their corresponding COLLABORATOR_PARTICIPANT_ID from the bge manifest 
+moreIDs_fam_mainfest <- imputedFAM_manifest_altered2 %>%
+  select(imputed_fam_id_altered_to_match_BGEmanifest, imputed_fam_id) %>%
+  left_join(select(bge_manifest, SUBJECT_ID,COLLABORATOR_PARTICIPANT_ID), by = c("imputed_fam_id_altered_to_match_BGEmanifest"="SUBJECT_ID")) %>%
+  distinct() # MAP2585R matches to two rows in the bge manifest so drop one 
+```
+
+# 1c) match ids to NeuroGAP phenotype/demographic data 
+```{r}
+# match the original ids from the imputed genetic fam file to the subj_id column from the phenotype/demographic data - for those that match, annotate the ids from the phenotype/demographic data and indicate that they matched   
+fam_manifest_response <- moreIDs_fam_mainfest %>%
+  mutate(subj_id = ifelse(imputed_fam_id %in% response_tbl$subj_id, imputed_fam_id, NA)) %>% # 3330 match and 35,467 unmatch
+  mutate(imputed_fam_id_matched_response = ifelse(!is.na(subj_id), "yes", "no"))
+
+# for the ids that didn't match, try matching the ids from the phenotype/demographic data to the COLLABORATOR_PARTICIPANT_ID column instead - if they match, indicate which ones matched and which ones didn't   
+fam_manifest_response2 <- fam_manifest_response %>%
+  mutate(across(subj_id, ~ ifelse(imputed_fam_id_matched_response == "no" & COLLABORATOR_PARTICIPANT_ID %in% response_tbl$subj_id , COLLABORATOR_PARTICIPANT_ID, .))) %>% # 35,341 new matches but still have 126 unmatches
+  mutate(COLLABORATOR_id_matched_response = ifelse(imputed_fam_id_matched_response == "no" & !is.na(subj_id), "yes", "no")) 
+
+# for the 126 ids that still haven't matched, change the ids in the COLLABORATOR_PARTICIPANT_ID column to uppercase and try to match them again 
+fam_manifest_response3 <- fam_manifest_response2 %>%
+  mutate(BGEmanifest_COLLABORATOR_PARTICIPANT_ID = COLLABORATOR_PARTICIPANT_ID) %>% # copy column before alteration
+  mutate(across(COLLABORATOR_PARTICIPANT_ID, ~ if_else(is.na(subj_id), toupper(COLLABORATOR_PARTICIPANT_ID), .))) %>%
+  mutate(across(subj_id, ~ ifelse(imputed_fam_id_matched_response == "no" & COLLABORATOR_id_matched_response == "no" & COLLABORATOR_PARTICIPANT_ID %in% response_tbl$subj_id, COLLABORATOR_PARTICIPANT_ID, .))) %>% # 117 matched but there are still 9 samples unmatched 
+  mutate(COLLABORATOR_to_uppercase = ifelse(imputed_fam_id_matched_response == "no" & COLLABORATOR_id_matched_response == "no" & !is.na(subj_id), "yes", "no")) %>%
+  rename(COLLABORATOR_PARTICIPANT_ID_altered_to_match_subj_id = COLLABORATOR_PARTICIPANT_ID) # rename column for clarity 
+  
+# reorder columns and drop some 
+fam_manifest_response3 <- fam_manifest_response3 %>% select(imputed_fam_id, imputed_fam_id_altered_to_match_BGEmanifest, BGEmanifest_COLLABORATOR_PARTICIPANT_ID, COLLABORATOR_PARTICIPANT_ID_altered_to_match_subj_id, subj_id)
+```
+
+# 1d) there are 9 samples that have imputed genetic data but we couldn't find their ids in the phenotype/demographic (response) table. 6 out of those 9 samples are duplicates (different collection period/time) and the ids of their duplicates are found in the response table so we annotate their duplicates' subj_id instead. Doing this will allow us to get a phenotype/demographic information for the 6 samples we weren't able to find information for before 
+# the duplicate information was infered using KING and run by Toni
+MAP3328	[MAP87997814]	==	MAP1693	[MAP37989133] # same site but role but different primary disease - one is Bipolar Disorder and other is Schizophrenia
+MAP3543	[MAP53366857] ==  MAP457	[MAP24388084] # same site, role, and primary disease
+MAP800	[MAP24144913]	==	MAP502	[MAP74352473] # same site, role, and primary disease
+MAP3104	[MAP47662848]	==	MAP2513	[MAP23303264] # same site, role, and primary disease
+NGP110-1CHA [CTP15140075 ]	==	NGP32-1CHA	[CTP27189895] # same site, role, and primary disease
+NGP5915-1OWL [WSP56673406]  == NGP5844-1MDL	[WSP54956766] # same site, role, and primary disease
+```{r}
+# the 9 samples 
+fam_manifest_response3 %>% filter(is.na(subj_id))
+
+# update subj_id column with duplicate samples' info 
+fam_manifest_response4 <- fam_manifest_response3 %>%
+  mutate(old_subj_id = subj_id, 
+    subj_id = case_when(
+    imputed_fam_id == "MAP3328"  ~ "MAP37989133",  
+    imputed_fam_id == "MAP3543"  ~ "MAP24388084",    
+    imputed_fam_id == "MAP800" ~ "MAP74352473",
+    imputed_fam_id == "MAP3104" ~ "MAP23303264",
+    imputed_fam_id == "NGP110-1CHA" ~ "CTP27189895", 
+    imputed_fam_id == "NGP5915-1OWL" ~ "WSP54956766",
+    TRUE ~ subj_id)) # Keep other ids as they are
+
+# write out IDs table for imputed samples 
+#write.csv(fam_manifest_response4, "../data/neurogap_imputed_samples_with_all_ids.csv", row.names = F)   
+```
+
+# 2) now that we have matched all of the sample ids between the imputed fam file and the phenotype/demographic data, we need to update the big response table with this information 
+# note: 3 samples don't have phenotype/demographic data or duplicates (possible explanation is that they were withdrawn from the study) despite having genetic data so they will be dropped/excluded in subsequent analyses - dropped when working with the genetic data in Hail jupyter nb 
+NGP5434-1XJK	[CTP86825635] # no dups 
+NGP6667-1RUM	[WSP40234776] # no dups 
+NGP_2623-1EEC	[UPP66627333] # no dups 
+
+# When annotating the response table below, add fields to indicate which samples had genetic data/were imputed but had no phenotypes/their duplicates' info was used instead  
+```{r}
+# 1) annotate the multiple ids we matched above to the response (phenotype/demographic) table - all phenotype data + all imputed genetic data 
+response_tbl_annotated <- response_tbl %>% full_join(fam_manifest_response4, by = "subj_id") 
+
+# 2) indicate which samples have genetic data that has been imputed (include the duplicates of the 9 imputed samples we couldn't find phenotype info for) - 38797 samples 
+response_tbl_annotated <- response_tbl_annotated %>% mutate(imputed_genetic_data = ifelse(imputed_fam_id %in% fam_manifest_response4$imputed_fam_id, "yes", "no")) 
+
+# 3) indicate which samples don't have phenotype data at all and/or will be using their duplicates' phenotype instead - 9 samples - for 6/9 their duplicates' phenotype info is annotated instead of just leaving the fields as NA
+response_tbl_annotated <- response_tbl_annotated %>% mutate(imputed_genetic_data_NOpheno = ifelse(imputed_genetic_data == "yes" & is.na(old_subj_id) , "yes", "no")) 
+
+# write out all the ids and phenotype/demographics information of all imputed samples - 42,962 samples
+#write.csv(response_tbl_annotated, "../data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv", row.names = F)
+
+# write out just the id columns - incase needed later on for id matching   
+ids <- response_tbl_annotated %>% select(subj_id, imputed_fam_id, imputed_fam_id_altered_to_match_BGEmanifest, BGEmanifest_COLLABORATOR_PARTICIPANT_ID, COLLABORATOR_PARTICIPANT_ID_altered_to_match_subj_id, old_subj_id) 
+#write.csv(ids, "../data/different_versions_of_neurogap_sample_ids.csv", row.names = F)
+```
