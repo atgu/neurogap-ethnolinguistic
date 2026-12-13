@@ -13,13 +13,13 @@ library(dplyr)
 # read in files 
 ```{r}
 # read in the fam file of the imputed NeuroGAP genetic data
-imputed_fam <- read.table("../../external_datasets/NeuroGAP_impted_final_INFO0.8_rsIDs.fam", sep="\t") 
+imputed_fam <- read.table("../../external_data/NeuroGAP_impted_final_INFO0.8_rsIDs.fam", sep="\t") 
 
 # read in NeuroGAP translated patient response table - phenotype/demographic data
-response_tbl <- read.csv("../data/NeuroGAP.translated.patient.response.asof.09-21-23.csv") 
+response_tbl <- read.csv("../../data/NeuroGAP.translated.patient.response.asof.09-21-23.csv") 
 
 # read in BGE manifest table for id matching 
-bge_manifest <- read.csv("../../external_datasets/BGE_HailCallset_Wave2_Manifest_02202024.csv") 
+bge_manifest <- read.csv("../../external_data/BGE_HailCallset_Wave2_Manifest_02202024.csv") 
 ```
 
 # 1a) first match the ids in the imputed genetic fam file with the ids in the bge manifest 
@@ -116,14 +116,14 @@ fam_manifest_response4 <- fam_manifest_response3 %>%
     TRUE ~ subj_id)) # Keep other ids as they are
 
 # write out IDs table for imputed samples 
-#write.csv(fam_manifest_response4, "../data/neurogap_imputed_samples_with_all_ids.csv", row.names = F)   
+#write.csv(fam_manifest_response4, "../../data/1_NeurogapPrelimenary/neurogap_imputed_samples_with_all_ids.csv", row.names = F)   
 ```
 
 # 2) now that we have matched all of the sample ids between the imputed fam file and the phenotype/demographic data, we need to update the big response table with this information 
 # note: 3 samples don't have phenotype/demographic data or duplicates (possible explanation is that they were withdrawn from the study) despite having genetic data so they will be dropped/excluded in subsequent analyses - dropped when working with the genetic data in Hail jupyter nb 
-NGP5434-1XJK	[CTP86825635] # no dups 
-NGP6667-1RUM	[WSP40234776] # no dups 
-NGP_2623-1EEC	[UPP66627333] # no dups 
+NGP5434-1XJK	[CTP86825635] 
+NGP6667-1RUM	[WSP40234776] 
+NGP_2623-1EEC	[UPP66627333]  
 
 # When annotating the response table below, add fields to indicate which samples had genetic data/were imputed but had no phenotypes/their duplicates' info was used instead  
 ```{r}
@@ -137,9 +137,9 @@ response_tbl_annotated <- response_tbl_annotated %>% mutate(imputed_genetic_data
 response_tbl_annotated <- response_tbl_annotated %>% mutate(imputed_genetic_data_NOpheno = ifelse(imputed_genetic_data == "yes" & is.na(old_subj_id) , "yes", "no")) 
 
 # write out all the ids and phenotype/demographics information of all imputed samples - 42,962 samples
-#write.csv(response_tbl_annotated, "../data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv", row.names = F)
+#write.csv(response_tbl_annotated, "../../data/1_NeurogapPrelimenary/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv", row.names = F)
 
-# write out just the id columns - incase needed later on for id matching   
+# write out just the id columns - in case needed later on for id matching   
 ids <- response_tbl_annotated %>% select(subj_id, imputed_fam_id, imputed_fam_id_altered_to_match_BGEmanifest, BGEmanifest_COLLABORATOR_PARTICIPANT_ID, COLLABORATOR_PARTICIPANT_ID_altered_to_match_subj_id, old_subj_id) 
-#write.csv(ids, "../data/different_versions_of_neurogap_sample_ids.csv", row.names = F)
+#write.csv(ids, "../../data/1_NeurogapPrelimenary/different_versions_of_neurogap_sample_ids.csv", row.names = F)
 ```

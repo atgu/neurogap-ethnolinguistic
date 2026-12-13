@@ -15,13 +15,13 @@ library(patchwork)
 
 ##### load helper function for plotting PCA #####
 ```{r}
-source("procrustes_helper_fxns.R")
+source("helper_fxns.R")
 ```
 
 # 1) Read in annotation file  
 ```{r}
 # read in table containing all ids and phenotype/demographics information of all imputed samples (42,962)
-plot_annotate <- read.csv("../../data/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% 
+plot_annotate <- read.csv("../../data/1_NeurogapPrelimenary/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% 
   # subset to only certain columns we need for plotting 
   select(subj_id, imputed_fam_id, hub_site, msex) %>%
   # annotate site names for coherence 
@@ -50,24 +50,15 @@ autosomes <- read.table(gzfile('../../data/genetic_data/PCscores/autosomal_PCsco
 
 # 16,176 samples
 chrX <- read.table(gzfile('../../data/genetic_data/PCscores/chrX_PCscores.txt.bgz'), header=T)
-
-# 37,767 samples
-chr7 <- read.table(gzfile('../../data/genetic_data/PCscores/chr7_PCscores.txt.bgz'), header=T) 
-
-# 37,767 samples
-chr22 <- read.table(gzfile('../../data/genetic_data/PCscores/chr22_PCscores.txt.bgz'), header=T) 
 ```
 
 
-# 3) Plot PCA 
+# 3) Plot PCA
 
-## 3a) Autosomes, chrX, chr7, and chr22 together 
+## 3a) Autosomes and chrX together 
 ```{r}
 # combine score tables into one
-pca_data <- bind_rows((autosomes %>% mutate(dataset = "Autosomes")), 
-                      (chrX  %>% mutate(dataset = "Chromosome X")),  
-                      (chr7 %>% mutate(dataset = "Chromosome 7")),
-                      (chr22 %>% mutate(dataset = "Chromosome 22")))
+pca_data <- bind_rows((autosomes %>% mutate(dataset = "Autosomes")), (chrX  %>% mutate(dataset = "X Chromosome")))
 
 # annotate site names and site colors for PC plots  
 pca_data <- pca_data %>% left_join(plot_annotate, by = c("s" = "imputed_fam_id"))
@@ -75,9 +66,6 @@ print(pca_data %>% filter(is.na(subj_id))) # sanity check: should print nothing
 
 # site colors
 site_colors <- unique(pca_data[c("site_country", "site_country_colors")]) %>% pull(site_country_colors, site_country)
-
-# set order for the plot  
-pca_data$dataset <- factor(pca_data$dataset, levels = c("Autosomes", "Chromosome X", "Chromosome 7", "Chromosome 22"))
 
 # plot 
 p_data <- ggplot(pca_data, aes(x = PC1, y = PC2, color = site_country, text = s)) +
@@ -92,10 +80,11 @@ p_data <- ggplot(pca_data, aes(x = PC1, y = PC2, color = site_country, text = s)
         axis.title = element_text(size = 16),
         axis.text = element_text(size = 14),
         axis.ticks = element_line(linewidth = 1.2),
-        strip.text = element_text(size = 14, face = "bold"))
+        strip.text = element_text(size = 14, face = "bold"),
+        strip.background = element_blank())
 
 # write out plot 
-ggsave("../../plots/Fig4_PCA.png", p_data, width = 10.5, height = 6)
+ggsave("../../plots/Fig4_PCA.png", p_data, width = 10.5, height = 5)
 ```
 
 ## 3b) Autosomes 
@@ -104,44 +93,20 @@ ggsave("../../plots/Fig4_PCA.png", p_data, width = 10.5, height = 6)
 autosomes <- pca_data %>% filter(dataset == "Autosomes")
 
 # plot PCA 
-p_autosomes <- plot_PCA(autosomes, max_pc = 20)
+p_autosomes <- plot_PCA(autosomes, max_pc = 20, plot_title = "A. Autosomes")
 
 # write out PC1-20 plots for supp figure 
-ggsave("../../plots/SFig3_autosomesPC1-20.png", p_autosomes$pc_all, width = 25, height = 11)
+ggsave("../../plots/SFig3a_autosomesPC1-20.png", p_autosomes$pc_all, width = 23, height = 10)
 ```
 
 # 3c) X chromosome 
 ```{r}
 # subset to scores obtained from the autosomal dataset only 
-chrX <- pca_data %>% filter(dataset == "Chromosome X")
+chrX <- pca_data %>% filter(dataset == "X Chromosome")
   
 # plot PCA
-p_chrX <- plot_PCA(chrX, max_pc = 20)
+p_chrX <- plot_PCA(chrX, max_pc = 20, plot_title = "B. X Chromosome")
 
 # write out PC1-20 plots 
-ggsave("../../plots/SFig4_chrXPC1-20.png", p_chrX$pc_all, width = 25, height = 11)
-```
-
-# 3d) Chromosome 7
-```{r}
-# subset to scores obtained from the autosomal dataset only 
-chr7 <- pca_data %>% filter(dataset == "Chromosome 7")
-  
-# plot PCA
-p_chr7 <- plot_PCA(chr7, max_pc = 20)
-
-# write out PC1-20 plots 
-ggsave("../../plots/SFig5_chr7PC1-20.png", p_chr7$pc_all, width = 25, height = 11)
-```
-
-# 3e) Chromosome 22
-```{r}
-# subset to scores obtained from the autosomal dataset only 
-chr22 <- pca_data %>% filter(dataset == "Chromosome 22")
-
-# plot PCA
-p_chr22 <- plot_PCA(chr22, max_pc = 20)
-
-# write out PC1-20 plots 
-ggsave("../../plots/SFig6_chr22PC1-20.png", p_chr22$pc_all, width = 25, height = 11)
+ggsave("../../plots/SFig3b_chrXPC1-20.png", p_chrX$pc_all, width = 23, height = 10)
 ```

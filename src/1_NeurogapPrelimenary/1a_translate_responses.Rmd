@@ -48,7 +48,7 @@ ref_tbl <- fields_code_tbl2 %>%
 ref_tbl <- ref_tbl[ref_tbl$Field.Name %in% names(response_tbl),] # 4859 rows 
 
 # write out the restructured reference table for subsequent analyses 
-#write.csv(ref_tbl, "../data/NeuroGAP.value.reference.table.asof.05-09-24.csv", row.names = F)
+#write.csv(ref_tbl, "../data/1_NeurogapPrelimenary/NeuroGAP.value.reference.table.asof.05-09-24.csv", row.names = F)
 
 # loop across the unique values from the 'Field.Name' column of 'ref_tbl' in the original, subset the ref_tbl that matches the column name (cur_column()), select the columns 2 and 3, deframe to a named vector and match with the values of the column for replacement
 translated_tbl <- response_tbl %>% 
@@ -61,5 +61,5 @@ translated_tbl <- response_tbl %>%
 translated_tbl <- translated_tbl %>% mutate(across(where(is.character), str_trim)) 
 
 # write out translated table for future use 
-#write.csv(translated_tbl, "../data/NeuroGAP.translated.patient.response.asof.09-21-23.csv", row.names = F)
+#write.csv(translated_tbl, "../data/1_NeurogapPrelimenary/NeuroGAP.translated.patient.response.asof.09-21-23.csv", row.names = F)
 ```

@@ -1,0 +1,334 @@
+---
+title: "4a) Obtain GENETICS Metrics for Procrustes Analysis"
+author: "Mary T. Yohannes"
+date: "2025-02-28"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+##### load helper function for weighing PC scores by their eigenvalues and plotting PCA #####
+```{r}
+source("../helper_fxns.R")
+```
+
+# 1) Read in annotation file  
+```{r}
+# read in table containing all ids and phenotype/demographics information of all imputed samples (42,962)
+plot_annotate <- read.csv("../../data/1_NeurogapPrelimenary/neurogap_samples_with_all_ids_and_phenotype-demographic_info.csv") %>% 
+  # subset to only certain columns we need for plotting 
+  select(subj_id, imputed_fam_id, hub_site, msex) %>%
+  # annotate site names for coherence 
+  mutate(site_country = case_when(
+    hub_site == "Addis Ababa"    ~ "AAU-Ethiopia",
+    hub_site == "Cape Town"      ~ "UCT-South Africa",
+    hub_site == "KEMRI"          ~ "KEMRI-Kenya",
+    hub_site == "Makerere"       ~ "MAKERERE-Uganda",
+    hub_site == "Moi"            ~ "MOI-Kenya",
+    hub_site == "Walter Sisulu"  ~ "UCT-South Africa"
+  )) %>%
+  # annotate color for each site for PCA plot  
+  mutate(site_country_colors = case_when(
+    site_country == "AAU-Ethiopia"     ~ "#FF7F00",
+    site_country == "KEMRI-Kenya"      ~ "#A65628",
+    site_country == "MOI-Kenya"        ~ "#4DAF4A",
+    site_country == "MAKERERE-Uganda"  ~ "#377EB8",
+    site_country == "UCT-South Africa" ~ "#984EA3"
+  ))
+```
+
+
+# ------------------ QCed dataset ------------------------
+
+# 1) read in PC scores
+```{r}
+# PC scores
+
+autosomal <- read.table(gzfile("../../data/4_Procrustes/qced_dataset/genetics_metrics/procrustes_autosomal_PCscores.txt.bgz"), header=T) 
+
+autosomal_females <- read.table(gzfile("../../data/4_Procrustes/qced_dataset/genetics_metrics/procrustes_autosomal_females_PCscores.txt.bgz"), header=T)
+
+chrX <- read.table(gzfile("../../data/4_Procrustes/qced_dataset/genetics_metrics/procrustes_chrX_PCscores.txt.bgz"), header=T) 
+```
+
+# 3) plot autosomes 
+# 3a) Autosomes  
+```{r}
+# annotate site names and site colors for PC plots  
+pc_auto_weighted <- pc_auto_weighted %>% left_join(select(pc_unbal, s, site_country, site_country_colors), by = "s")
+print(pc_auto_weighted %>% filter(is.na(site_country))) # sanity check: should print nothing 
+  
+# plot PCA 
+p_auto_weighted <- plot_PCA(pc_auto_weighted, max_pc = 20, pc_prefix = "auto_")
+
+# write out PC1-4 plots 
+ggsave("../plots/unbalanced/pca/weighted_autosomes_PC1-4_unbalanced.png", p_auto_weighted$pc1_4, width = 15, height = 5)
+
+# write out PC1-20 plots 
+ggsave("../plots/unbalanced/pca/weighted_autosomes_PC1-20_unbalanced.png", p_auto_weighted$pc_all, width = 25, height = 11)
+```
+
+# 3b) Autosomes (only females)  
+```{r}
+# annotate site names and site colors for PC plots  
+pc_auto_females_weighted <- pc_auto_females_weighted %>% left_join(select(pc_unbal, s, site_country, site_country_colors), by = "s")
+print(pc_auto_females_weighted %>% filter(is.na(site_country))) # sanity check: should print nothing 
+  
+# plot PCA 
+p_auto_females_weighted <- plot_PCA(pc_auto_females_weighted, max_pc = 20, pc_prefix = "auto_females_")
+
+# write out PC1-4 plots 
+ggsave("../plots/unbalanced/pca/weighted_autosomes_females_PC1-4_unbalanced.png", p_auto_females_weighted$pc1_4, width = 15, height = 5)
+
+# write out PC1-20 plots 
+ggsave("../plots/unbalanced/pca/weighted_autosomes_females_PC1-20_unbalanced.png", p_auto_females_weighted$pc_all, width = 25, height = 11)
+```
+
+# 3c) chrX (only females)  
+```{r}
+# annotate site names and site colors for PC plots  
+pc_chrX_weighted <- pc_chrX_weighted %>% left_join(select(pc_unbal, s, site_country, site_country_colors), by = "s")
+print(pc_chrX_weighted %>% filter(is.na(site_country))) # sanity check: should print nothing 
+  
+# plot PCA 
+p_chrX_weighted <- plot_PCA(pc_chrX_weighted, max_pc = 20, pc_prefix = "chrX_")
+
+# write out PC1-4 plots 
+ggsave("../plots/unbalanced/pca/weighted_chrX_PC1-4_unbalanced.png", p_chrX_weighted$pc1_4, width = 15, height = 5)
+
+# write out PC1-20 plots 
+ggsave("../plots/unbalanced/pca/weighted_chrX_PC1-20_unbalanced.png", p_chrX_weighted$pc_all, width = 25, height = 11)
+```
+
+# 4) combine all weighted pc scores into one table, annotate which ones are females only, and write out for procrustes analysis
+```{r}
+shared_cols <- c("s", "site_country", "site_country_colors")
+
+# combine all unbalanced and weighted pc scores  
+pc_unbal_weighted <- pc_auto_weighted %>% 
+  left_join(pc_auto_females_weighted, by = shared_cols) %>% 
+  left_join(pc_chrX_weighted, by = shared_cols) %>%
+  relocate(all_of(shared_cols), .before = everything()) %>%
+  mutate(chrX_analysis = ifelse(!is.na(chrX_PC1), "True", "False")) 
+
+# write out annotated table for Procrustes analysis - genetic component
+#write.csv(pc_unbal_weighted, "../data/temp/weighted_geneticPCs_unbalanced.csv", row.names = FALSE)
+```
+
+
+
+# ------------------ BALANCED ------------------------
+
+
+# 5) read in "balanced" PC scores and their respective eigenvalues for scaling 
+```{r}
+# PC scores
+pc_bal <- read.csv("../data/temp/geneticPCs_balanced.csv") 
+
+# eigenvalues 
+eval_auto <- scan("../../pca/data/unrel_eigenvalues/balanced/autosomes_downsampled_unrelateds_all_sites_pc_eigenvalues.txt", what=numeric(), sep="\n")
+eval_auto_females <- scan("../../pca/data/unrel_eigenvalues/balanced/autosomes_females_downsampled_unrelateds_all_sites_pc_eigenvalues.txt", what=numeric(), sep="\n")
+eval_chrX <- scan("../../pca/data/unrel_eigenvalues/balanced/chrX_downsampled_unrelateds_all_sites_pc_eigenvalues.txt", what=numeric(), sep="\n")
+```
+
+# 6) Weigh PC scores with respective eigenvalues 
+# 6a) [USING HELPER FUNCTION] multiply each PC score column by its corresponding eigenvalue proportion so that each score is weighted by the variance it explains 
+```{r}
+# subset to only autosomes PC scores - 30,804
+pc_auto <- pc_bal %>% select(s, starts_with("auto_PC")) 
+pc_auto_weighted <- weigh_pcs(pc_auto, eval_auto, "auto_") # weigh scores
+
+# subset to only autosomes (only females) PC scores - 15,402
+pc_auto_females <- pc_bal %>% filter(chrX_analysis == "True") %>% select(s, starts_with("auto_females_PC")) 
+pc_auto_females_weighted <- weigh_pcs(pc_auto_females, eval_auto_females, "auto_females_") # weigh scores
+
+# subset to only chrX PC scores - 15,402
+pc_chrX <- pc_bal %>% filter(chrX_analysis == "True") %>% select(s, starts_with("chrX_PC")) 
+pc_chrX_weighted <- weigh_pcs(pc_chrX, eval_chrX, "chrX_") # weigh scores
+```
+
+# 7) plot autosomes 
+# 7a) Autosomes  
+```{r}
+# annotate site names and site colors for PC plots  
+pc_auto_weighted <- pc_auto_weighted %>% left_join(select(pc_bal, s, site_country, site_country_colors), by = "s")
+print(pc_auto_weighted %>% filter(is.na(site_country))) # sanity check: should print nothing 
+  
+# plot PCA 
+p_auto_weighted <- plot_PCA(pc_auto_weighted, max_pc = 20, pc_prefix = "auto_")
+
+# write out PC1-4 plots 
+ggsave("../plots/balanced/pca/weighted_autosomes_PC1-4_balanced.png", p_auto_weighted$pc1_4, width = 15, height = 5)
+
+# write out PC1-20 plots 
+ggsave("../plots/balanced/pca/weighted_autosomes_PC1-20_balanced.png", p_auto_weighted$pc_all, width = 25, height = 11)
+```
+
+# 7b) Autosomes (only females)  
+```{r}
+# annotate site names and site colors for PC plots  
+pc_auto_females_weighted <- pc_auto_females_weighted %>% left_join(select(pc_bal, s, site_country, site_country_colors), by = "s")
+print(pc_auto_females_weighted %>% filter(is.na(site_country))) # sanity check: should print nothing 
+  
+# plot PCA 
+p_auto_females_weighted <- plot_PCA(pc_auto_females_weighted, max_pc = 20, pc_prefix = "auto_females_")
+
+# write out PC1-4 plots 
+ggsave("../plots/balanced/pca/weighted_autosomes_females_PC1-4_balanced.png", p_auto_females_weighted$pc1_4, width = 15, height = 5)
+
+# write out PC1-20 plots 
+ggsave("../plots/balanced/pca/weighted_autosomes_females_PC1-20_balanced.png", p_auto_females_weighted$pc_all, width = 25, height = 11)
+```
+
+# 7c) chrX (only females)  
+```{r}
+# annotate site names and site colors for PC plots  
+pc_chrX_weighted <- pc_chrX_weighted %>% left_join(select(pc_bal, s, site_country, site_country_colors), by = "s")
+print(pc_chrX_weighted %>% filter(is.na(site_country))) # sanity check: should print nothing 
+  
+# plot PCA 
+p_chrX_weighted <- plot_PCA(pc_chrX_weighted, max_pc = 20, pc_prefix = "chrX_")
+
+# write out PC1-4 plots 
+ggsave("../plots/balanced/pca/weighted_chrX_PC1-4_balanced.png", p_chrX_weighted$pc1_4, width = 15, height = 5)
+
+# write out PC1-20 plots 
+ggsave("../plots/balanced/pca/weighted_chrX_PC1-20_balanced.png", p_chrX_weighted$pc_all, width = 25, height = 11)
+```
+
+
+# 4) combine all weighted pc scores into one table, annotate which ones are females only, and write out for procrustes analysis
+```{r}
+shared_cols <- c("s", "site_country", "site_country_colors")
+
+# combine all balanced and weighted pc scores  
+pc_bal_weighted <- pc_auto_weighted %>% 
+  left_join(pc_auto_females_weighted, by = shared_cols) %>% 
+  left_join(pc_chrX_weighted, by = shared_cols) %>%
+  relocate(all_of(shared_cols), .before = everything()) %>%
+  mutate(chrX_analysis = ifelse(!is.na(chrX_PC1), "True", "False")) 
+
+# write out annotated table for Procrustes analysis - genetic component
+#write.csv(pc_bal_weighted, "../data/temp/weighted_geneticPCs_balanced.csv", row.names = FALSE)
+```
+
+
+
+-----
+
+
+# Junk code-ish : checking for scaling issues 
+```{r}
+# genetics 
+
+# unweighed
+autosomes_pcs <- autosomes_pcs %>% rename_with(~ paste0("UNweighed_genetics", .), -s)
+
+# weighed
+weighed_autosomes_pcs <- weighed_autosomes_pcs %>% rename_with(~ paste0("Weighed_genetics", .), -s)
+
+# join and write out
+gene_all <- autosomes_pcs %>% left_join(weighed_autosomes_pcs, by = "s")
+#write.table(gene_all, "../data/temp_files/genetics_weighedANDunweighedPCs.csv", row.names = F, sep = "\t")
+
+# language 
+
+# unweighed 
+f_unweighed <- read.csv("../data/familial_language_pca.csv", sep="\t")
+f_unweighed$s <- rownames(f_unweighed)
+rownames(f_unweighed) <- NULL
+f_unweighed <- f_unweighed %>% rename_with(~ paste0("UNweighed_language", .), -s)
+
+# weighed 
+f_weighed <- read.csv("../data/familial_language_pca_weighed_by_prop.csv", sep="\t")
+f_weighed$s <- rownames(f_weighed)
+rownames(f_weighed) <- NULL
+
+f_weighed <- f_weighed %>% rename_with(~ paste0("Weighed_language", .), -s)
+
+# join and write out 
+lang_all <- f_unweighed %>% left_join(f_weighed, by = "s")
+#write.table(lang_all, "../data/temp_files/language_weighedANDunweighedPCs.csv", row.names = F, sep = "\t")
+
+
+# read in files and compare 
+genetics_weighedANDunweighed <- read.csv("../data/temp_files/genetics_weighedANDunweighedPCs.csv", sep = "\t")
+language_weighedANDunweighed <- read.csv("../data/temp_files/language_weighedANDunweighedPCs.csv", sep = "\t")
+
+
+# plot PCs 
+library(ggplot2)
+
+# genetics 
+ggplot(aes=(text='s'))  + 
+  geom_point(genetics_weighedANDunweighed, mapping = aes_string(x='UNweighed_geneticsPC1', y='UNweighed_geneticsPC2'), alpha = 0.4, size = 3) +
+  theme_classic() 
+
+g_plot <- ggplot(aes=(text='s'))  + 
+  geom_point(genetics_weighedANDunweighed, mapping = aes_string(x='Weighed_geneticsPC1', y='Weighed_geneticsPC2'), alpha = 0.4, size = 3) +
+  theme_classic() 
+
+# language 
+ggplot(aes=(text='s'))  + 
+  geom_point(language_weighedANDunweighed, mapping = aes_string(x='UNweighed_languagePC1', y='UNweighed_languagePC2'), alpha = 0.4, size = 3) +
+  theme_classic() 
+
+l_plot <- ggplot(aes=(text='s'))  + 
+  geom_point(language_weighedANDunweighed, mapping = aes_string(x='Weighed_languagePC1', y='Weighed_languagePC2'), alpha = 0.4, size = 3) +
+  theme_classic() 
+
+
+# check the scaling differences between genetics and language PCs
+
+# weighed - this is the only one we care about 
+data1 <- genetics_weighedANDunweighed %>% select(starts_with("Weighed_geneticsPC"))
+data2 <- language_weighedANDunweighed %>% select(starts_with("Weighed_languagePC"))
+
+# language PCs have much larger magnitudes and variances - if we don't scale before comparing, then language PCs will dominate the model which could result in misleading results
+summary(data1)
+summary(data2)
+apply(data1, 2, var) / apply(data2, 2, var) # not 1 - need to scale  
+
+# scaling to match the variance between the two datasets 
+
+# compute standard deviations
+sd_gen <- apply(data1, 2, sd) # genetics 
+sd_lang <- apply(data2, 2, sd) # language 
+
+# variance in each PC score is preserved, but language (data2) will now have the same variance structure as genetics (data1)
+data2 <- sweep(data2, 2, sd_gen / sd_lang, "*")
+
+apply(data1, 2, var) / apply(data2, 2, var) # 1 so should be good to go 
+
+# check that the variance/structure within each PC is preserved 
+
+# genetics 
+
+g_plot # before 
+
+# after
+ggplot(aes=(text='s'))  + 
+  geom_point(data1, mapping = aes_string(x='Weighed_geneticsPC1', y='Weighed_geneticsPC2'), alpha = 0.4, size = 3) +
+  theme_classic() 
+
+# language 
+
+# before 
+l_plot 
+
+# after 
+ggplot(aes=(text='s'))  + 
+  geom_point(data2, mapping = aes_string(x='Weighed_languagePC1', y='Weighed_languagePC2'), alpha = 0.4, size = 3) +
+  theme_classic() 
+```
+
+
+
+
+
+
+
+
+

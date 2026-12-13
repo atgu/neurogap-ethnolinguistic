@@ -5,7 +5,7 @@
 library(tidyverse)
 
 # function for plotting genetic PCA 
-plot_PCA <- function(pc_scores, max_pc = 20, pc_prefix = NULL) {
+plot_PCA <- function(pc_scores, max_pc = 20, pc_prefix = NULL, plot_title = NULL) {
   
   # Rename relevant PCs temporarily to PC1–PC20
   pc_names <- paste0(pc_prefix, "PC", 1:max_pc)
@@ -78,8 +78,14 @@ plot_PCA <- function(pc_scores, max_pc = 20, pc_prefix = NULL) {
     rel_heights = c(10, 1)
   )
   
+  # Add plot title for when plotting PC1-20
+  if (!is.null(plot_title)) {
+    pc_all <- ggdraw() + 
+      draw_plot(pc_all, x = 0, y = 0, width = 1, height = 0.93) + 
+      draw_label(plot_title, x = 0.01, y = 0.99, hjust = 0, vjust = 1, fontface = "bold", size = 27)}
+  
   return(list(
-    #p_single       = p_single, # single PCA plot PC1-2
+    p_single       = p_single, # single PCA plot PC1-2
     #p_all          = p_all, # all PC plots as single figures 
     pc1_4          = pc1_4, # PC1-4 in a grid
     pc_all         = pc_all # PC1-20 in a grid 
